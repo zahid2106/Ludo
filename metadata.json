@@ -1,0 +1,6 @@
+{
+  "name": "Royal Ludo 3D",
+  "description": "3D tabletop Ludo with animated hopping pawns, physical 3D dice, local Wi-Fi room sync, and Unity Android C# Netcode export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
