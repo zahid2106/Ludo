@@ -183,7 +183,7 @@ export function LudoViewport({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 0.96;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -258,10 +258,10 @@ export function LudoViewport({
     controls.addEventListener('start', handleControlsStart);
 
     // 3-Point Warm/Cool Studio Lighting calibrated to preserve deep saturated colors
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3f2e60, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b265c, 0.62);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.08);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 0.98);
     keyLight.position.set(10, 20, 9);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -275,7 +275,7 @@ export function LudoViewport({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.48);
+    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.42);
     rimLight.position.set(-12, 9, -11);
     scene.add(rimLight);
 
@@ -335,11 +335,11 @@ export function LudoViewport({
     const diceAnim: DiceRollAnim = {
       active: false,
       elapsed: 0,
-      duration: 1.35,
+      duration: 0.85,
       startQuat: new THREE.Quaternion(),
       targetQuat: new THREE.Quaternion(),
       spinAxis: new THREE.Vector3(1, 0.4, 0.7).normalize(),
-      totalSpin: Math.PI * 4.5,
+      totalSpin: Math.PI * 5.0,
       landedSoundPlayed: false,
     };
 
@@ -872,7 +872,7 @@ export function LudoViewport({
             handle.bodyMat.emissiveIntensity = 0.36 + pulseWave * 0.34;
           } else {
             handle.bodyMat.emissiveIntensity =
-              st.phase === 'selecting_move' && !titleScreenRef.current ? 0.12 : 0.22;
+              st.phase === 'selecting_move' && !titleScreenRef.current ? 0.08 : 0.14;
           }
 
           if (hop) {

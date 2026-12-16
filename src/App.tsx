@@ -367,7 +367,7 @@ export default function App() {
           if (prev.phase !== 'waiting_roll') return prev;
           return applyDiceRoll(prev).nextState;
         });
-      }, 1150);
+      }, 850);
       return () => clearTimeout(timer);
     }
 
@@ -380,7 +380,7 @@ export default function App() {
           const res = applyPawnMove(prev, activeCol, pawnId);
           return res ? res.nextState : prev;
         });
-      }, 1550);
+      }, 1150);
       return () => clearTimeout(timer);
     }
   }, [screen, mode, showPause, localState, turnColor]);
@@ -622,8 +622,9 @@ export default function App() {
   const bottomColor = cameraTargetColor;
   const bottomSeat = activeState.seats[bottomColor];
   const bottomVis = PLAYER_VISUALS[bottomColor];
-  const bottomHomeCount = bottomSeat.pawns.filter((p) => p.progress === 56).length;
-  const opponentColors = activeState.activeColors.filter((c) => c !== bottomColor);
+  const humanOpponentColors = activeState.activeColors.filter(
+    (c) => c !== bottomColor && activeState.seats[c].control !== 'bot'
+  );
   const canRollNow = canLocalInteract && activeState.phase === 'waiting_roll';
 
   return (
@@ -813,51 +814,45 @@ export default function App() {
               </button>
             </div>
 
-            {/* Row 2: Opponent Seat Cards Above Board */}
-            <div className="flex items-center justify-center gap-2 flex-wrap">
-              {opponentColors.map((c) => {
-                const seat = activeState.seats[c];
-                const vis = PLAYER_VISUALS[c];
-                const homeCount = seat.pawns.filter((p) => p.progress === 56).length;
-                const isTurn = c === turnColor && activeState.phase !== 'finished';
+            {/* Row 2: Human Opponent Seat Badges Above Board (Bot bars & token counts hidden) */}
+            {humanOpponentColors.length > 0 && (
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                {humanOpponentColors.map((c) => {
+                  const seat = activeState.seats[c];
+                  const vis = PLAYER_VISUALS[c];
+                  const isTurn = c === turnColor && activeState.phase !== 'finished';
 
-                return (
-                  <div
-                    key={c}
-                    className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-all min-w-0 shadow-md"
-                    style={{
-                      borderColor: isTurn ? vis.hex : 'rgba(255,255,255,0.14)',
-                      boxShadow: isTurn ? `0 0 12px ${vis.hex}55` : undefined,
-                    }}
-                  >
+                  return (
                     <div
-                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-white"
-                      style={{ backgroundColor: vis.hex }}
+                      key={c}
+                      className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-all min-w-0 shadow-md"
+                      style={{
+                        borderColor: isTurn ? vis.hex : 'rgba(255,255,255,0.14)',
+                        boxShadow: isTurn ? `0 0 12px ${vis.hex}55` : undefined,
+                      }}
                     >
-                      {seat.control === 'bot' ? (
-                        <Bot className="w-4 h-4" />
-                      ) : (
-                        <User className="w-4 h-4" />
+                      <div
+                        className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-white"
+                        style={{ backgroundColor: vis.hex }}
+                      >
+                        <User className="w-3.5 h-3.5" />
+                      </div>
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[11px] font-semibold text-stone-100 truncate max-w-[78px]">
+                          {seat.name}
+                        </div>
+                      </div>
+                      {isTurn && activeState.currentDice && (
+                        <DiceFaceGraphic value={activeState.currentDice} size={22} />
                       )}
                     </div>
-                    <div className="min-w-0 leading-tight">
-                      <div className="text-[11px] font-semibold text-stone-100 truncate max-w-[78px]">
-                        {seat.name}
-                      </div>
-                      <div className="text-[10px] text-stone-300 tabular-nums">
-                        {homeCount}/4 home
-                      </div>
-                    </div>
-                    {isTurn && activeState.currentDice && (
-                      <DiceFaceGraphic value={activeState.currentDice} size={24} />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* BOTTOM ZONE: Player Card + Interactive Dice Box + Quick Controls Below Board */}
+          {/* BOTTOM ZONE: Player Card + Large Tall Interactive Dice Button + Quick Controls */}
           <div className="flex flex-col items-center gap-1.5">
             {dockCollapsed && (
               <button
@@ -872,9 +867,9 @@ export default function App() {
 
             {!dockCollapsed && (
               <div className="pointer-events-auto w-full max-w-lg bg-[#1C122D]/95 border border-white/15 rounded-2xl p-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5 shadow-2xl">
-                {/* Bottom Player Seat Card (Matches Reference Bottom-Left Card) */}
+                {/* Bottom Player Seat Card (No pawn counters) */}
                 <div
-                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border-2 min-w-0 shrink"
+                  className="flex items-center gap-2 px-2.5 py-2 rounded-xl border-2 min-w-0 shrink-0"
                   style={{
                     backgroundColor: '#130C20',
                     borderColor:
@@ -882,42 +877,42 @@ export default function App() {
                   }}
                 >
                   <div
-                    className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-white font-display font-bold text-sm"
+                    className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white font-display font-bold text-sm"
                     style={{ backgroundColor: bottomVis.hex }}
                   >
                     {bottomSeat.control === 'bot' ? (
-                      <Bot className="w-5 h-5" />
+                      <Bot className="w-4 h-4" />
                     ) : (
-                      <User className="w-5 h-5" />
+                      <User className="w-4 h-4" />
                     )}
                   </div>
                   <div className="min-w-0 leading-tight">
-                    <div className="text-xs font-semibold text-white truncate max-w-[82px]">
+                    <div className="text-xs font-semibold text-white truncate max-w-[72px]">
                       {bottomSeat.name}
                     </div>
-                    <div className="text-[11px] text-stone-300 tabular-nums">
-                      {bottomHomeCount}/4 · {bottomVis.label}
+                    <div className="text-[10px] text-stone-300">
+                      {bottomVis.label}
                     </div>
                   </div>
                 </div>
 
-                {/* Tactile Dice Box + Primary Roll Button */}
+                {/* Tall & Elongated Tactile Dice Roll Button */}
                 <button
                   type="button"
                   onClick={handleRollDice}
                   disabled={!canRollNow}
-                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded-xl border-2 transition-all shrink-0 ${
+                  className={`flex-1 min-h-[70px] sm:min-h-[76px] flex items-center justify-center gap-3 px-4 py-3 rounded-2xl border-2 transition-all ${
                     canRollNow
-                      ? 'bg-amber-500 hover:bg-amber-400 border-amber-200 text-stone-950 cursor-pointer shadow-lg'
-                      : 'bg-[#130C20] border-white/12 text-stone-200 cursor-default'
+                      ? 'bg-amber-500 hover:bg-amber-400 active:scale-[0.98] border-amber-200 text-stone-950 cursor-pointer shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
+                      : 'bg-[#130C20] border-white/15 text-stone-200 cursor-default'
                   }`}
                 >
                   <DiceFaceGraphic
                     value={activeState.currentDice ?? activeState.lastMove?.diceValue ?? 1}
-                    size={36}
+                    size={46}
                   />
-                  <div className="text-left leading-tight pr-0.5">
-                    <div className="text-xs font-bold whitespace-nowrap">
+                  <div className="text-left leading-tight">
+                    <div className="text-base sm:text-lg font-extrabold tracking-wide whitespace-nowrap">
                       {canRollNow
                         ? 'ROLL'
                         : activeState.phase === 'selecting_move' && canLocalInteract
@@ -927,8 +922,8 @@ export default function App() {
                         : 'WAIT'}
                     </div>
                     <div
-                      className={`text-[10px] whitespace-nowrap ${
-                        canRollNow ? 'text-stone-900 font-medium' : 'text-stone-400'
+                      className={`text-[11px] whitespace-nowrap ${
+                        canRollNow ? 'text-stone-900 font-semibold' : 'text-stone-400'
                       }`}
                     >
                       {canRollNow

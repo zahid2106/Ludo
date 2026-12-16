@@ -1,7 +1,13 @@
+import diceRollCleanUrl from '../assets/audio/dice-roll-clean.mp3';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private diceBuffer: AudioBuffer | null = null;
+  private diceLoadStarted = false;
+  private activeDiceSource: AudioBufferSourceNode | null = null;
+  private diceFallbackAudio: HTMLAudioElement | null = null;
   private muted = false;
   private celebrationTimers: number[] = [];
 
@@ -34,8 +40,33 @@ class SoundEngine {
       void this.ctx.resume();
     }
 
+    if (!this.diceLoadStarted) {
+      this.preloadDiceAudio(this.ctx);
+    }
+
     if (!this.masterGain) return null;
     return { ctx: this.ctx, master: this.masterGain };
+  }
+
+  private preloadDiceAudio(ctx: AudioContext): void {
+    this.diceLoadStarted = true;
+    try {
+      const el = new Audio(diceRollCleanUrl);
+      el.preload = 'auto';
+      this.diceFallbackAudio = el;
+    } catch {
+      // ignore fallback audio init errors
+    }
+
+    void fetch(diceRollCleanUrl)
+      .then((res) => res.arrayBuffer())
+      .then((arr) => ctx.decodeAudioData(arr))
+      .then((decoded) => {
+        this.diceBuffer = decoded;
+      })
+      .catch(() => {
+        this.diceLoadStarted = false;
+      });
   }
 
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
@@ -105,7 +136,7 @@ class SoundEngine {
   }
 
   /**
-   * Loud, crisp physical dice shake and ivory-on-wood rattle bursts (paced for slower roll).
+   * Play noise-cleaned real dice roll sound synced with faster 3D dice spin.
    */
   public playDiceRoll(): void {
     const audio = this.ensureContext();
@@ -113,40 +144,58 @@ class SoundEngine {
     const { ctx, master } = audio;
     const now = ctx.currentTime;
 
-    const taps = [0, 0.11, 0.23, 0.36, 0.5, 0.65, 0.81, 0.98];
-    for (let i = 0; i < taps.length; i++) {
-      const t = now + taps[i];
-      const decay = 1 - i * 0.065;
+    if (this.activeDiceSource) {
+      try {
+        this.activeDiceSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.activeDiceSource = null;
+    }
 
-      // Crisp ivory clack transient
-      this.scheduleNoiseBurst(
-        ctx,
-        master,
-        t,
-        0.055,
-        1280 + Math.random() * 650,
-        2.0,
-        0.52 * decay
-      );
+    if (this.diceBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this.diceBuffer;
+      src.playbackRate.setValueAtTime(1.05, now);
 
-      // Resonant wooden board knock
-      const osc = ctx.createOscillator();
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(185, now);
+
       const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const startFreq = 250 + (i % 3) * 45 + Math.random() * 45;
-      osc.frequency.setValueAtTime(startFreq, t);
-      osc.frequency.exponentialRampToValueAtTime(84, t + 0.065);
-      gain.gain.setValueAtTime(0.42 * decay, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
-      osc.connect(gain);
+      gain.gain.setValueAtTime(1.25, now);
+
+      src.connect(hp);
+      hp.connect(gain);
       gain.connect(master);
-      osc.start(t);
-      osc.stop(t + 0.085);
+
+      src.onended = () => {
+        if (this.activeDiceSource === src) {
+          this.activeDiceSource = null;
+        }
+      };
+      this.activeDiceSource = src;
+      src.start(now);
+      return;
+    }
+
+    // Fallback on very first tap while AudioBuffer decodes
+    try {
+      const el = this.diceFallbackAudio
+        ? (this.diceFallbackAudio.cloneNode(true) as HTMLAudioElement)
+        : new Audio(diceRollCleanUrl);
+      el.volume = 0.95;
+      el.playbackRate = 1.05;
+      void el.play().catch(() => {
+        // ignore autoplay rejections
+      });
+    } catch {
+      // ignore
     }
   }
 
   /**
-   * Loud weighted landing thud + secondary micro-click as dice settles.
+   * Crisp weighted landing thud as the 3D die touches down on the center medallion.
    */
   public playDiceLand(): void {
     const audio = this.ensureContext();
@@ -154,22 +203,19 @@ class SoundEngine {
     const { ctx, master } = audio;
     const now = ctx.currentTime;
 
-    // Deep board thump
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(175, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.16);
-    gain.gain.setValueAtTime(0.68, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.13);
+    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     osc.connect(gain);
     gain.connect(master);
     osc.start(now);
-    osc.stop(now + 0.18);
+    osc.stop(now + 0.15);
 
-    // Sharp ivory settle click + slower bounce
-    this.scheduleNoiseBurst(ctx, master, now, 0.048, 1650, 1.7, 0.44);
-    this.scheduleNoiseBurst(ctx, master, now + 0.11, 0.036, 1850, 1.9, 0.28);
+    this.scheduleNoiseBurst(ctx, master, now, 0.04, 1500, 1.8, 0.24);
   }
 
   /**

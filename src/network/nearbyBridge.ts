@@ -378,7 +378,7 @@ export class NearbyMultiplayerManager {
         this.hostState = applyDiceRoll(this.hostState).nextState;
         this.broadcastHostState();
         this.scheduleHostBotIfNeeded();
-      }, 1150);
+      }, 850);
     } else if (this.hostState.phase === 'selecting_move') {
       this.botTimer = setTimeout(() => {
         if (!this.hostState || this.hostState.phase !== 'selecting_move') return;
@@ -389,7 +389,7 @@ export class NearbyMultiplayerManager {
           this.broadcastHostState();
           this.scheduleHostBotIfNeeded();
         }
-      }, 1550);
+      }, 1150);
     }
   }
 

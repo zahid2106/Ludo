@@ -68,8 +68,8 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
 
   const cell = size / 15;
 
-  // Pure bright white base surface for crisp contrast
-  ctx.fillStyle = '#FFFFFF';
+  // Warm crisp off-white base surface so deep board colors pop strongly
+  ctx.fillStyle = '#FAF7F0';
   ctx.fillRect(0, 0, size, size);
 
   // Draw 4 corner Yards (6x6 cells each)
@@ -86,13 +86,13 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     const y = yr.r0 * cell;
     const w = cell * 6;
 
-    // Vivid coloured yard frame with subtle deep corner sheen
+    // Vivid coloured yard frame with deep rich pigment
     ctx.fillStyle = vis.hex;
     ctx.fillRect(x, y, w, w);
 
     // Crisp dark outer yard border
-    ctx.strokeStyle = '#18121E';
-    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#120D18';
+    ctx.lineWidth = 5;
     ctx.strokeRect(x + 2, y + 2, w - 4, w - 4);
 
     // Pure white rounded inner courtyard
@@ -102,7 +102,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.beginPath();
     ctx.roundRect(x + pad, y + pad, innerSize, innerSize, cell * 0.5);
     ctx.fill();
-    ctx.lineWidth = 4.5;
+    ctx.lineWidth = 5;
     ctx.strokeStyle = vis.darkHex;
     ctx.stroke();
 
@@ -114,7 +114,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
       ctx.arc(sx, sy, cell * 0.54, 0, Math.PI * 2);
       ctx.fillStyle = vis.hex;
       ctx.fill();
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 4.5;
       ctx.strokeStyle = vis.darkHex;
       ctx.stroke();
 
@@ -137,7 +137,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
   OUTER_TRACK_COORDS.forEach((coord, idx) => {
     const x = coord.col * cell;
     const y = coord.row * cell;
-    let fill = '#FFFFFF';
+    let fill = '#FAF7F0';
     let isStart = false;
     let startColor: PlayerColor | null = null;
 
@@ -158,13 +158,13 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     if (startColor) {
       fill = PLAYER_VISUALS[startColor].hex;
     } else if (STAR_TRACK_INDICES.has(idx)) {
-      fill = '#EBF3FF';
+      fill = '#DCE8FF';
     }
 
     ctx.fillStyle = fill;
     ctx.fillRect(x, y, cell, cell);
-    ctx.strokeStyle = '#1D1724';
-    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#120D18';
+    ctx.lineWidth = 4;
     ctx.strokeRect(x, y, cell, cell);
 
     if (isStart) {
@@ -186,8 +186,8 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
         y + cell * 0.5,
         cell * 0.38,
         cell * 0.17,
-        '#FFB300',
-        '#6E4200'
+        '#FFA800',
+        '#5C3300'
       );
     }
   });
@@ -200,8 +200,8 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
       const y = coord.row * cell;
       ctx.fillStyle = vis.hex;
       ctx.fillRect(x, y, cell, cell);
-      ctx.strokeStyle = '#1D1724';
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#120D18';
+      ctx.lineWidth = 4;
       ctx.strokeRect(x, y, cell, cell);
     });
   });

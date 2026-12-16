@@ -168,9 +168,9 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
     map: boardTex,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: boardTex,
-    emissiveIntensity: 0.16,
-    envMapIntensity: 0.05,
-    roughness: 0.9,
+    emissiveIntensity: 0.06,
+    envMapIntensity: 0.03,
+    roughness: 0.92,
     metalness: 0.0,
   });
   const boardMesh = new THREE.Mesh(boardGeo, [
@@ -267,13 +267,13 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   const bodyGeo = new THREE.LatheGeometry(chessProfile, 32);
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(vis.hex),
-    emissive: new THREE.Color(vis.hex),
-    emissiveIntensity: 0.22,
-    envMapIntensity: 0.45,
-    roughness: 0.26,
-    metalness: 0.05,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.16,
+    emissive: new THREE.Color(vis.darkHex),
+    emissiveIntensity: 0.14,
+    envMapIntensity: 0.42,
+    roughness: 0.22,
+    metalness: 0.04,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.14,
   });
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.castShadow = true;
