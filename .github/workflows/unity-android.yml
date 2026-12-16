@@ -15,6 +15,17 @@ jobs:
         with:
           lfs: true
 
+      - name: Verify Unity license secrets
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        run: |
+          if [ -z "$UNITY_LICENSE" ] && [ -z "$UNITY_SERIAL" ]; then
+            echo "::error::Missing UNITY_LICENSE (Personal) or UNITY_SERIAL (Pro/Plus) GitHub Secret."
+            echo "Run 'Actions -> Acquire Unity Activation File', convert the .alf at https://license.unity3d.com/manual, and paste the .ulf contents into Settings -> Secrets -> Actions -> UNITY_LICENSE."
+            exit 1
+          fi
+
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
@@ -27,6 +38,7 @@ jobs:
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
@@ -40,5 +52,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RoyalLudo3D-Android-APK
-          path: unity/Builds/Android/*.apk
+          path: |
+            unity/Builds/Android/*.apk
+            build/Android/*.apk
+          if-no-files-found: error
           retention-days: 30
