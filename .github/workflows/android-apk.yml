@@ -1,0 +1,80 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies and build 3D web bundle
+        run: |
+          npm ci
+          npm run build
+
+      - name: Create Capacitor Android project
+        run: |
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.royalludo3d.app",
+            "appName": "Royal Ludo 3D",
+            "webDir": "dist",
+            "server": {
+              "androidScheme": "http"
+            }
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure AndroidManifest permissions and cleartext LAN support
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            if (!xml.includes("usesCleartextTraffic")) {
+              xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+            }
+            if (!xml.includes("ACCESS_WIFI_STATE")) {
+              xml = xml.replace(/<uses-permission\s+android:name="android\.permission\.INTERNET"\s*\/>/,
+                "<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n    <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />");
+            }
+            fs.writeFileSync(p, xml);
+          '
+
+      - name: Accept Android SDK licenses and build Debug APK
+        working-directory: ./android
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/RoyalLudo3D.apk
+
+      - name: Upload RoyalLudo3D.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoyalLudo3D-Android-APK
+          path: android/app/build/outputs/apk/debug/RoyalLudo3D.apk
+          if-no-files-found: error
+          retention-days: 30

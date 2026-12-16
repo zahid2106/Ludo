@@ -42,6 +42,14 @@ function getOrCreatePlayerToken(): string {
   return created;
 }
 
+function normalizeServerHost(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^wss?:\/\//i, '')
+    .replace(/\/+$/, '');
+}
+
 export default function App() {
   const [screen, setScreen] = useState<ScreenState>('title');
   const [mode, setMode] = useState<PlayMode>('solo');
@@ -57,6 +65,7 @@ export default function App() {
   const [lanColor, setLanColor] = useState<PlayerColor | null>(null);
   const [lanIsHost, setLanIsHost] = useState(false);
   const [lanError, setLanError] = useState<string | null>(null);
+  const [serverHost, setServerHost] = useState(() => localStorage.getItem('ludo_server_host') || '');
 
   // UI overlays & preferences
   const [showLobby, setShowLobby] = useState(false);
@@ -106,6 +115,20 @@ export default function App() {
     turnColor,
   ]);
 
+  const handleChangeServerHost = useCallback((nextHost: string) => {
+    setServerHost(nextHost);
+    localStorage.setItem('ludo_server_host', nextHost);
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+    setLanError(null);
+  }, []);
+
   // Connect WebSocket helper for LAN Rooms
   const ensureWebSocket = useCallback((): Promise<WebSocket> => {
     return new Promise((resolve, reject) => {
@@ -121,8 +144,14 @@ export default function App() {
           // ignore
         }
       }
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      const customHost = normalizeServerHost(serverHost);
+      const targetHost = customHost || window.location.host;
+      const proto = customHost
+        ? 'ws:'
+        : window.location.protocol === 'https:'
+        ? 'wss:'
+        : 'ws:';
+      const ws = new WebSocket(`${proto}//${targetHost}/ws`);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -130,7 +159,11 @@ export default function App() {
         resolve(ws);
       };
       ws.onerror = () => {
-        setLanError('Could not connect to Wi-Fi room server');
+        setLanError(
+          customHost
+            ? `Could not connect to Wi-Fi room server at ${customHost}`
+            : 'Could not connect to Wi-Fi room server (enter Host IP:Port if playing from APK)'
+        );
         reject(new Error('WebSocket error'));
       };
       ws.onmessage = (evt) => {
@@ -165,7 +198,7 @@ export default function App() {
         }
       };
     });
-  }, []);
+  }, [serverHost]);
 
   useEffect(() => {
     return () => {
@@ -844,6 +877,8 @@ export default function App() {
           yourColor={lanColor}
           isHost={lanIsHost}
           errorMsg={lanError}
+          serverHost={serverHost}
+          onChangeServerHost={handleChangeServerHost}
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onToggleBot={handleToggleBot}

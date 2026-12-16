@@ -8,6 +8,8 @@ interface LobbyModalProps {
   yourColor: PlayerColor | null;
   isHost: boolean;
   errorMsg: string | null;
+  serverHost: string;
+  onChangeServerHost: (host: string) => void;
   onCreateRoom: (playerName: string, playerCount: 2 | 3 | 4, fillWithBots: boolean) => void;
   onJoinRoom: (roomCode: string, playerName: string) => void;
   onToggleBot: (color: PlayerColor) => void;
@@ -16,11 +18,22 @@ interface LobbyModalProps {
   onClose: () => void;
 }
 
+function getApiBase(serverHost: string): string {
+  const cleaned = serverHost
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^wss?:\/\//i, '')
+    .replace(/\/+$/, '');
+  return cleaned ? `http://${cleaned}` : '';
+}
+
 export function LobbyModal({
   roomState,
   yourColor,
   isHost,
   errorMsg,
+  serverHost,
+  onChangeServerHost,
   onCreateRoom,
   onJoinRoom,
   onToggleBot,
@@ -38,11 +51,12 @@ export function LobbyModal({
   const [lanUrls, setLanUrls] = useState<string[]>([]);
   const [activeRooms, setActiveRooms] = useState<RoomSummary[]>([]);
 
-  const fetchDiscovery = async () => {
+  const fetchDiscovery = async (hostOverride?: string) => {
     try {
+      const base = getApiBase(hostOverride ?? serverHost);
       const [netRes, roomsRes] = await Promise.all([
-        fetch('/api/network-info'),
-        fetch('/api/rooms'),
+        fetch(`${base}/api/network-info`),
+        fetch(`${base}/api/rooms`),
       ]);
       if (netRes.ok) {
         const netData = (await netRes.json()) as { lanUrls: string[] };
@@ -53,13 +67,14 @@ export function LobbyModal({
         setActiveRooms(roomsData.rooms || []);
       }
     } catch {
-      // Ignore network discovery error
+      setActiveRooms([]);
     }
   };
 
   useEffect(() => {
     void fetchDiscovery();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverHost]);
 
   const persistName = (val: string) => {
     setPlayerName(val);
@@ -143,6 +158,23 @@ export function LobbyModal({
                   placeholder="Enter your name"
                   className="w-full px-3.5 py-2.5 text-sm bg-[#111317] border border-white/12 rounded-lg text-stone-100 focus:outline-none focus:border-amber-400"
                 />
+              </div>
+
+              {/* Optional Host Server IP:Port for Android APK / Cross-Origin LAN */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-stone-300">
+                  Host Server IP:Port (optional for Android APK)
+                </label>
+                <input
+                  type="text"
+                  value={serverHost}
+                  onChange={(e) => onChangeServerHost(e.target.value)}
+                  placeholder="Auto (browser) or e.g. 192.168.43.1:3000"
+                  className="w-full px-3.5 py-2 text-xs font-mono-num bg-[#111317] border border-white/12 rounded-lg text-stone-100 focus:outline-none focus:border-amber-400"
+                />
+                <p className="text-[11px] text-stone-400">
+                  Leave blank in a browser. On Android APK, enter the LAN server IP:Port, or play Solo / Pass & Play offline.
+                </p>
               </div>
 
               {tab === 'host' ? (
