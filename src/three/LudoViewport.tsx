@@ -12,6 +12,8 @@ import {
 import type { LudoGameState, PlayerColor } from '../game/types.ts';
 import {
   createBoardAssembly,
+  createCelebrationEffectsAssembly,
+  createDancingRobotAssembly,
   createDiceAssembly,
   createPawnAssembly,
   getDiceEulerForValue,
@@ -43,6 +45,7 @@ interface ActivePawnHop {
   startX: number;
   startZ: number;
   isReturnToYard: boolean;
+  onArrive?: () => void;
 }
 
 interface DiceRollAnim {
@@ -180,7 +183,7 @@ export function LudoViewport({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.14;
+    renderer.toneMappingExposure = 1.02;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -254,11 +257,11 @@ export function LudoViewport({
     };
     controls.addEventListener('start', handleControlsStart);
 
-    // 3-Point Warm/Cool Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x4c3a6e, 1.15);
+    // 3-Point Warm/Cool Studio Lighting calibrated to preserve deep saturated colors
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3f2e60, 0.72);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff9ee, 1.65);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.08);
     keyLight.position.set(10, 20, 9);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -272,18 +275,24 @@ export function LudoViewport({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x9fc5ff, 0.65);
+    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.48);
     rimLight.position.set(-12, 9, -11);
     scene.add(rimLight);
 
     const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-    // Build 3D Board, Pawns, and Dice
+    // Build 3D Board, Pawns, Dice, Dancing Robot, and Confetti System
     const board = createBoardAssembly(maxAnisotropy);
     scene.add(board.group);
 
     const dice = createDiceAssembly(maxAnisotropy);
     scene.add(dice.group);
+
+    const robot = createDancingRobotAssembly();
+    scene.add(robot.group);
+
+    const confetti = createCelebrationEffectsAssembly();
+    scene.add(confetti.group);
 
     const pawns = new Map<string, PawnMeshHandle>();
     const clickableMeshes: THREE.Object3D[] = [dice.hitMesh];
@@ -306,6 +315,11 @@ export function LudoViewport({
     const activeHops = new Map<string, ActivePawnHop>();
     const pawnVisualProgress = new Map<string, number>();
     const pawnSquash = new Map<string, number>();
+    const pawnCelebrateTimer = new Map<string, number>();
+
+    let grandCelebrateWinner: PlayerColor | null = null;
+    let grandCelebrateElapsed = 0;
+    let nextFireworkBurstAt = 0;
 
     // Initialize pawn positions from current state
     for (const color of COLOR_ORDER) {
@@ -314,6 +328,7 @@ export function LudoViewport({
         const p = stateRef.current.seats[color].pawns[id];
         pawnVisualProgress.set(key, p.progress);
         pawnSquash.set(key, 0);
+        pawnCelebrateTimer.set(key, 0);
       }
     }
 
@@ -518,7 +533,39 @@ export function LudoViewport({
         );
         const startXZ = gridToWorldXZ(startCoord, 1);
 
+        const triggerHomeCelebration = (
+          color: PlayerColor,
+          pawnId: number,
+          isAllFour: boolean
+        ) => {
+          const destXZ = gridToWorldXZ(getPawnGridCoord(color, pawnId, 56), 1);
+          const colorHex = PLAYER_VISUALS[color].hex;
+          pawnCelebrateTimer.set(`${color}:${pawnId}`, 1.35);
+          confetti.triggerShockwave(colorHex);
+
+          if (isAllFour) {
+            grandCelebrateWinner = color;
+            grandCelebrateElapsed = 0;
+            nextFireworkBurstAt = 0.55;
+            robot.setWinnerColor(color);
+            robot.group.visible = true;
+            robot.group.scale.setScalar(0.05);
+            confetti.spawnBurst(0, 0.9, 0, 85, 1.35);
+            soundEngine.playVictoryDholBeats();
+          } else {
+            confetti.spawnBurst(destXZ.x, 0.65, destXZ.z, 46, 0.95);
+            soundEngine.playHomeReach();
+          }
+        };
+
         if (waypoints.length > 0) {
+          const reachesHome = move.toProgress === 56;
+          const curSeat = stateRef.current.seats[move.color];
+          const isAllFour =
+            Boolean(move.allFourHome) ||
+            (reachesHome &&
+              Boolean(curSeat?.pawns.every((p) => p.progress === 56)));
+
           activeHops.set(moveKey, {
             key: moveKey,
             waypoints,
@@ -528,6 +575,9 @@ export function LudoViewport({
             startX: pawns.get(moveKey)?.group.position.x ?? startXZ.x,
             startZ: pawns.get(moveKey)?.group.position.z ?? startXZ.z,
             isReturnToYard: false,
+            onArrive: reachesHome
+              ? () => triggerHomeCelebration(move.color, move.pawnId, isAllFour)
+              : undefined,
           });
           soundEngine.playPawnHop(0);
         }
@@ -555,10 +605,6 @@ export function LudoViewport({
             });
             pawnVisualProgress.set(capKey, -1);
           }
-        }
-
-        if (move.toProgress === 56) {
-          soundEngine.playHomeReach();
         }
       }
     }
@@ -624,17 +670,94 @@ export function LudoViewport({
         controls.update();
       }
 
+      // Reset grand celebration cleanly if a new match starts
+      if (
+        grandCelebrateWinner &&
+        st.phase !== 'finished' &&
+        st.winnerOrder.length === 0
+      ) {
+        grandCelebrateWinner = null;
+        robot.group.visible = false;
+        confetti.clear();
+      }
+
+      // Advance 3D Dancing Robot & Confetti Celebration (synced to ~130 BPM Dhol beat)
+      confetti.update(dt);
+      if (grandCelebrateWinner && !titleScreenRef.current) {
+        grandCelebrateElapsed += dt;
+        const popScale = Math.min(1, grandCelebrateElapsed / 0.35);
+        const springScale = 1 + Math.sin(popScale * Math.PI) * 0.18;
+        robot.group.scale.setScalar(popScale * springScale * 1.12);
+
+        // Orient robot front toward current player's camera azimuth + festive sway
+        const facingAz = PLAYER_VISUALS[targetColorRef.current].cameraAzimuth;
+        const baseYaw = Math.PI / 2 - facingAz;
+        const beatFreq = 13.6; // ~130 BPM Dhol groove
+        const beat = grandCelebrateElapsed * beatFreq;
+        const halfBeat = beat * 0.5;
+
+        // Occasional 360 victory twirl every ~2.6s
+        const twirlPhase = grandCelebrateElapsed % 2.6;
+        const twirlAngle =
+          twirlPhase > 1.85 ? ((twirlPhase - 1.85) / 0.75) * Math.PI * 2 : 0;
+
+        robot.group.rotation.y =
+          baseYaw + Math.sin(halfBeat) * 0.28 + twirlAngle;
+
+        // Rhythmic Bhangra knee-bounce & hip sway
+        robot.hipGroup.position.y = 0.92 + Math.abs(Math.sin(beat)) * 0.24;
+        robot.hipGroup.rotation.z = Math.sin(halfBeat) * 0.14;
+
+        robot.torsoGroup.rotation.z = -Math.sin(halfBeat) * 0.18;
+        robot.torsoGroup.rotation.x = Math.sin(beat) * 0.1;
+
+        robot.headGroup.rotation.z = Math.sin(halfBeat) * 0.22;
+        robot.headGroup.rotation.y = Math.cos(halfBeat) * 0.26;
+        robot.headGroup.position.y = 0.96 + Math.abs(Math.cos(beat)) * 0.06;
+
+        // Alternating raised Bhangra arm pumps
+        robot.leftArmGroup.rotation.z = 2.15 + Math.sin(beat) * 0.65;
+        robot.rightArmGroup.rotation.z = -2.15 + Math.sin(beat) * 0.65;
+        robot.leftArmGroup.rotation.x = Math.cos(halfBeat) * 0.45;
+        robot.rightArmGroup.rotation.x = -Math.cos(halfBeat) * 0.45;
+
+        // Stepping feet
+        robot.leftLegGroup.rotation.x = Math.sin(beat) * 0.35;
+        robot.rightLegGroup.rotation.x = -Math.sin(beat) * 0.35;
+
+        // Floor spotlight pulse
+        const glowPulse = 1 + Math.sin(beat) * 0.18;
+        robot.floorGlowRing.scale.set(glowPulse, glowPulse, 1);
+
+        // Continuous celebratory fireworks while Dhol plays
+        if (
+          grandCelebrateElapsed < 6.5 &&
+          grandCelebrateElapsed >= nextFireworkBurstAt
+        ) {
+          nextFireworkBurstAt += 0.78;
+          const rx = (Math.random() - 0.5) * 4.5;
+          const rz = (Math.random() - 0.5) * 4.5;
+          confetti.spawnBurst(rx, 1.3, rz, 42, 1.18);
+        }
+      } else {
+        robot.group.visible = false;
+      }
+
       // Update 3D Dice Animation
       const canRollDice =
         !titleScreenRef.current &&
         canInteractRef.current &&
         st.phase === 'waiting_roll' &&
-        !diceAnim.active;
+        !diceAnim.active &&
+        !grandCelebrateWinner;
       dice.haloMesh.visible = canRollDice;
       if (canRollDice) {
         const pulse = 1 + Math.sin(elapsedTime * 4.5) * 0.06;
         dice.haloMesh.scale.set(pulse, pulse, 1);
       }
+
+      // Hide center dice cleanly during dancing robot victory showcase
+      dice.group.visible = !grandCelebrateWinner || titleScreenRef.current;
 
       if (diceAnim.active) {
         diceAnim.elapsed += dt;
@@ -768,6 +891,7 @@ export function LudoViewport({
               if (hop.currentStep >= hop.waypoints.length) {
                 activeHops.delete(key);
                 handle.group.position.set(target.x, 0, target.z);
+                hop.onArrive?.();
               } else {
                 soundEngine.playPawnHop(hop.currentStep);
               }
@@ -804,6 +928,28 @@ export function LudoViewport({
               ? Math.max(0, Math.sin(elapsedTime * 4.5 + id * 0.8)) * 0.08
               : 0;
 
+            // Single-pawn home celebration jump & spin, or grand winner dance!
+            const celebLeft = pawnCelebrateTimer.get(key) ?? 0;
+            let celebLift = 0;
+            if (celebLeft > 0) {
+              const nextLeft = Math.max(0, celebLeft - dt);
+              pawnCelebrateTimer.set(key, nextLeft);
+              celebLift = Math.abs(Math.sin(nextLeft * 12)) * 0.45;
+              handle.bodyGroup.rotation.y += dt * 11;
+            } else if (grandCelebrateWinner === color && prog === 56) {
+              celebLift =
+                Math.abs(Math.sin(grandCelebrateElapsed * 13.6 + id * 1.1)) *
+                0.34;
+              handle.bodyGroup.rotation.y += dt * 5.5;
+            } else {
+              handle.bodyGroup.rotation.y = THREE.MathUtils.damp(
+                handle.bodyGroup.rotation.y,
+                0,
+                10,
+                dt
+              );
+            }
+
             handle.group.position.x = THREE.MathUtils.damp(
               handle.group.position.x,
               baseXZ.x + offX,
@@ -818,8 +964,8 @@ export function LudoViewport({
             );
             handle.group.position.y = THREE.MathUtils.damp(
               handle.group.position.y,
-              hoverLift + legalBounce,
-              14,
+              hoverLift + legalBounce + celebLift,
+              16,
               dt
             );
 
@@ -867,6 +1013,8 @@ export function LudoViewport({
       controls.dispose();
       board.dispose();
       dice.dispose();
+      robot.dispose();
+      confetti.dispose();
       for (const p of pawns.values()) p.dispose();
       envTarget?.dispose();
       renderer.dispose();

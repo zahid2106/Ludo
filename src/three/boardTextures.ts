@@ -86,41 +86,49 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     const y = yr.r0 * cell;
     const w = cell * 6;
 
-    // Vivid coloured yard frame
+    // Vivid coloured yard frame with subtle deep corner sheen
     ctx.fillStyle = vis.hex;
     ctx.fillRect(x, y, w, w);
 
-    // Crisp outer yard border
-    ctx.strokeStyle = '#2B241E';
-    ctx.lineWidth = 4;
+    // Crisp dark outer yard border
+    ctx.strokeStyle = '#18121E';
+    ctx.lineWidth = 4.5;
     ctx.strokeRect(x + 2, y + 2, w - 4, w - 4);
 
     // Pure white rounded inner courtyard
-    const pad = cell * 0.72;
+    const pad = cell * 0.7;
     const innerSize = w - pad * 2;
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.roundRect(x + pad, y + pad, innerSize, innerSize, cell * 0.48);
+    ctx.roundRect(x + pad, y + pad, innerSize, innerSize, cell * 0.5);
     ctx.fill();
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.5;
     ctx.strokeStyle = vis.darkHex;
     ctx.stroke();
 
-    // 4 vivid circular pawn sockets
+    // 4 vivid circular chess-piece sockets with bold outer contrast ring
     for (const slot of YARD_SLOT_COORDS[yr.color]) {
       const sx = (slot.col + 0.5) * cell;
       const sy = (slot.row + 0.5) * cell;
       ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.5, 0, Math.PI * 2);
+      ctx.arc(sx, sy, cell * 0.54, 0, Math.PI * 2);
       ctx.fillStyle = vis.hex;
       ctx.fill();
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 4;
       ctx.strokeStyle = vis.darkHex;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.32, 0, Math.PI * 2);
-      ctx.fillStyle = vis.accentHex;
+      ctx.arc(sx, sy, cell * 0.34, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = vis.darkHex;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, cell * 0.23, 0, Math.PI * 2);
+      ctx.fillStyle = vis.hex;
       ctx.fill();
     }
   }
@@ -150,13 +158,13 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     if (startColor) {
       fill = PLAYER_VISUALS[startColor].hex;
     } else if (STAR_TRACK_INDICES.has(idx)) {
-      fill = '#E4EEF8';
+      fill = '#EBF3FF';
     }
 
     ctx.fillStyle = fill;
     ctx.fillRect(x, y, cell, cell);
-    ctx.strokeStyle = '#332B24';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#1D1724';
+    ctx.lineWidth = 3.5;
     ctx.strokeRect(x, y, cell, cell);
 
     if (isStart) {
@@ -170,16 +178,16 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
           : startColor === 'yellow'
           ? Math.PI
           : -Math.PI / 2;
-      drawArrow(ctx, cx, cy, cell * 0.68, angle, '#FFFFFF');
+      drawArrow(ctx, cx, cy, cell * 0.72, angle, '#FFFFFF');
     } else if (STAR_TRACK_INDICES.has(idx)) {
       drawStar(
         ctx,
         x + cell * 0.5,
         y + cell * 0.5,
-        cell * 0.36,
-        cell * 0.16,
-        '#FFB800',
-        '#7A5200'
+        cell * 0.38,
+        cell * 0.17,
+        '#FFB300',
+        '#6E4200'
       );
     }
   });
@@ -192,8 +200,8 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
       const y = coord.row * cell;
       ctx.fillStyle = vis.hex;
       ctx.fillRect(x, y, cell, cell);
-      ctx.strokeStyle = '#2B241E';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#1D1724';
+      ctx.lineWidth = 3.5;
       ctx.strokeRect(x, y, cell, cell);
     });
   });
@@ -221,20 +229,20 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.closePath();
     ctx.fillStyle = PLAYER_VISUALS[t.color].hex;
     ctx.fill();
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.5;
     ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
   }
 
   // Center gold emblem disc
   ctx.beginPath();
-  ctx.arc(cx, cy, cell * 0.44, 0, Math.PI * 2);
-  ctx.fillStyle = '#FFF6DF';
+  ctx.arc(cx, cy, cell * 0.46, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFF9E8';
   ctx.fill();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 4.5;
   ctx.strokeStyle = '#B88928';
   ctx.stroke();
-  drawStar(ctx, cx, cy, cell * 0.28, cell * 0.12, '#D49E2A', '#6E4C0A');
+  drawStar(ctx, cx, cy, cell * 0.3, cell * 0.13, '#F0AF18', '#6E4C0A');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

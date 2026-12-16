@@ -143,11 +143,39 @@ export default function App() {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraResetNonce, setCameraResetNonce] = useState(0);
+  const [homeToast, setHomeToast] = useState<{ color: PlayerColor; name: string } | null>(null);
+  const [showVictoryModal, setShowVictoryModal] = useState(false);
+  const lastCelebratedMoveRef = useRef<number>(0);
 
   const playerToken = useMemo(() => getOrCreatePlayerToken(), []);
 
   const activeState = mode === 'lan_room' && lanState ? lanState : localState;
   const turnColor = getCurrentTurnColor(activeState);
+
+  // Trigger single-pawn home toast & delayed Victory Modal so Dancing Robot + Dhol Beats are clearly visible
+  useEffect(() => {
+    const mv = activeState.lastMove;
+    if (mv && mv.id !== lastCelebratedMoveRef.current) {
+      lastCelebratedMoveRef.current = mv.id;
+      if (mv.toProgress === 56 && !mv.allFourHome && activeState.phase !== 'finished') {
+        const seatName = activeState.seats[mv.color]?.name ?? PLAYER_VISUALS[mv.color].label;
+        setHomeToast({ color: mv.color, name: seatName });
+        const t = window.setTimeout(() => setHomeToast(null), 2400);
+        return () => window.clearTimeout(t);
+      }
+    }
+  }, [activeState.lastMove, activeState.phase, activeState.seats]);
+
+  useEffect(() => {
+    if (screen === 'playing' && activeState.phase === 'finished') {
+      setShowVictoryModal(false);
+      const timer = window.setTimeout(() => {
+        setShowVictoryModal(true);
+      }, 4200);
+      return () => window.clearTimeout(timer);
+    }
+    setShowVictoryModal(false);
+  }, [screen, activeState.phase]);
 
   // Determine which colour the camera should face:
   // - Solo: always face Red (player's own colour)
@@ -295,6 +323,8 @@ export default function App() {
   // Local Solo / Pass-and-Play start
   const startLocalGame = useCallback(
     (chosenMode: 'solo' | 'pass_and_play', count: 2 | 3 | 4) => {
+      soundEngine.unlock();
+      soundEngine.stopCelebration();
       const colors = getActiveColorsForCount(count);
       const fresh = createInitialGameState('LOCAL', colors, 'waiting_roll');
       if (chosenMode === 'solo') {
@@ -311,6 +341,8 @@ export default function App() {
           fresh.seats[c].name = PLAYER_VISUALS[c].label;
         }
       }
+      setHomeToast(null);
+      setShowVictoryModal(false);
       setMode(chosenMode);
       setLocalState(fresh);
       setShowPause(false);
@@ -355,6 +387,7 @@ export default function App() {
   // Roll Dice Handler (Local or Nearby/LAN Host-Synced)
   const handleRollDice = useCallback(() => {
     if (!canLocalInteract || activeState.phase !== 'waiting_roll') return;
+    soundEngine.unlock();
     if (mode === 'lan_room') {
       if (isNativeNearby) {
         nearbyRef.current?.rollDice();
@@ -374,6 +407,7 @@ export default function App() {
     (pawnId: number) => {
       if (!canLocalInteract || activeState.phase !== 'selecting_move') return;
       if (!activeState.legalPawnIds.includes(pawnId)) return;
+      soundEngine.unlock();
 
       if (mode === 'lan_room') {
         if (isNativeNearby) {
@@ -539,6 +573,7 @@ export default function App() {
   };
 
   const handleLeaveRoom = () => {
+    soundEngine.stopCelebration();
     if (isNativeNearby) {
       void nearbyRef.current?.stopAll();
     } else {
@@ -552,6 +587,7 @@ export default function App() {
     setLanColor(null);
     setLanIsHost(false);
     setLanError(null);
+    setShowVictoryModal(false);
     setMode('solo');
     setScreen('title');
   };
@@ -563,6 +599,10 @@ export default function App() {
   };
 
   const handleRestart = () => {
+    soundEngine.unlock();
+    soundEngine.stopCelebration();
+    setShowVictoryModal(false);
+    setHomeToast(null);
     if (mode === 'lan_room') {
       if (lanIsHost) {
         if (isNativeNearby) {
@@ -957,8 +997,46 @@ export default function App() {
         </div>
       )}
 
+      {/* CELEBRATION BANNER (Single Pawn Home Toast or Grand Robot + Dhol Showcase) */}
+      {screen === 'playing' && homeToast && activeState.phase !== 'finished' && (
+        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div
+            className="px-4 py-2 rounded-xl bg-[#1C122D] border-2 shadow-2xl flex items-center gap-2 text-xs font-bold text-white whitespace-nowrap"
+            style={{ borderColor: PLAYER_VISUALS[homeToast.color].hex }}
+          >
+            <Trophy className="w-4 h-4 text-amber-400" />
+            <span>{homeToast.name} piece entered Home!</span>
+          </div>
+        </div>
+      )}
+
+      {screen === 'playing' && activeState.phase === 'finished' && !showVictoryModal && (
+        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
+          <div className="px-4 py-2.5 rounded-2xl bg-[#1C122D]/95 border-2 border-amber-400 shadow-2xl flex items-center gap-3">
+            <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="text-left leading-tight">
+              <div className="text-xs font-bold text-white">
+                {activeState.winnerOrder[0]
+                  ? `${activeState.seats[activeState.winnerOrder[0]].name} Wins!`
+                  : 'Victory!'}
+              </div>
+              <div className="text-[11px] text-amber-300">
+                Robot Dance & Dhol Celebration
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowVictoryModal(true)}
+              className="px-3 py-1.5 text-[11px] font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
+            >
+              Podium
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* VICTORY MODAL */}
-      {screen === 'playing' && activeState.phase === 'finished' && (
+      {screen === 'playing' && activeState.phase === 'finished' && showVictoryModal && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
           <div className="w-full max-w-sm bg-[#181B20] border border-white/12 rounded-xl p-6 text-center space-y-5 shadow-2xl">
             <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
@@ -1044,6 +1122,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                soundEngine.stopCelebration();
                 setShowPause(false);
                 if (mode === 'lan_room') handleLeaveRoom();
                 else setScreen('title');

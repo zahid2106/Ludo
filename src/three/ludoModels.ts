@@ -165,8 +165,9 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
     map: boardTex,
     emissive: new THREE.Color(0xffffff),
     emissiveMap: boardTex,
-    emissiveIntensity: 0.38,
-    roughness: 0.52,
+    emissiveIntensity: 0.16,
+    envMapIntensity: 0.05,
+    roughness: 0.9,
     metalness: 0.0,
   });
   const boardMesh = new THREE.Mesh(boardGeo, [
@@ -232,38 +233,44 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
 
   const disposables: { dispose: () => void }[] = [];
 
-  // 1. Felt underside pad (grounded at y = 0)
-  const feltGeo = new THREE.CylinderGeometry(0.28, 0.29, 0.04, 24);
+  // 1. Dark velvet felt cushion base (grounded at y = 0)
+  const feltGeo = new THREE.CylinderGeometry(0.35, 0.36, 0.045, 28);
   const feltMat = new THREE.MeshStandardMaterial({
-    color: 0x1e1d1c,
+    color: 0x161419,
     roughness: 0.94,
     metalness: 0.0,
   });
   const feltMesh = new THREE.Mesh(feltGeo, feltMat);
-  feltMesh.position.y = 0.02;
+  feltMesh.position.y = 0.0225;
   feltMesh.castShadow = true;
   bodyGroup.add(feltMesh);
   disposables.push(feltGeo, feltMat);
 
-  // 2. Sculpted Lathe body (weighted base + waist + flared shoulder)
-  const profile = [
-    new THREE.Vector2(0.0, 0.04),
-    new THREE.Vector2(0.29, 0.04),
-    new THREE.Vector2(0.29, 0.11),
-    new THREE.Vector2(0.23, 0.16),
-    new THREE.Vector2(0.16, 0.26),
-    new THREE.Vector2(0.11, 0.44),
-    new THREE.Vector2(0.14, 0.56),
-    new THREE.Vector2(0.09, 0.61),
-    new THREE.Vector2(0.0, 0.62),
+  // 2. Stepped Staunton Chess Pawn Pedestal & Sweeping Concave Stem (LatheGeometry)
+  const chessProfile = [
+    new THREE.Vector2(0.0, 0.045),
+    new THREE.Vector2(0.36, 0.045),
+    new THREE.Vector2(0.36, 0.12),
+    new THREE.Vector2(0.31, 0.16),
+    new THREE.Vector2(0.32, 0.21),
+    new THREE.Vector2(0.26, 0.27),
+    new THREE.Vector2(0.18, 0.42),
+    new THREE.Vector2(0.145, 0.62),
+    new THREE.Vector2(0.24, 0.69),
+    new THREE.Vector2(0.22, 0.73),
+    new THREE.Vector2(0.13, 0.76),
+    new THREE.Vector2(0.0, 0.76),
   ];
-  const bodyGeo = new THREE.LatheGeometry(profile, 28);
+  const bodyGeo = new THREE.LatheGeometry(chessProfile, 32);
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(vis.hex),
-    roughness: 0.22,
-    metalness: 0.06,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.14,
+    emissive: new THREE.Color(vis.hex),
+    emissiveIntensity: 0.22,
+    envMapIntensity: 0.45,
+    roughness: 0.26,
+    metalness: 0.05,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.16,
   });
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.castShadow = true;
@@ -271,42 +278,72 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   bodyGroup.add(bodyMesh);
   disposables.push(bodyGeo, bodyMat);
 
-  // 3. Brushed Brass Collar Ring around waist
-  const collarGeo = new THREE.TorusGeometry(0.135, 0.024, 12, 24);
-  const collarMat = new THREE.MeshStandardMaterial({
-    color: 0xdfb95a,
-    metalness: 0.9,
-    roughness: 0.2,
+  // 3. Lower Stepped Gold Base Ring + Classic Chess Collar Disc
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xf4cc62,
+    emissive: new THREE.Color(0x6b4b08),
+    emissiveIntensity: 0.22,
+    metalness: 0.88,
+    roughness: 0.22,
   });
-  const collarMesh = new THREE.Mesh(collarGeo, collarMat);
+  const baseRingGeo = new THREE.TorusGeometry(0.31, 0.026, 12, 28);
+  const baseRing = new THREE.Mesh(baseRingGeo, goldMat);
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = 0.175;
+  baseRing.castShadow = true;
+  bodyGroup.add(baseRing);
+
+  const collarGeo = new THREE.TorusGeometry(0.225, 0.036, 14, 28);
+  const collarMesh = new THREE.Mesh(collarGeo, goldMat);
   collarMesh.rotation.x = Math.PI / 2;
-  collarMesh.position.y = 0.31;
+  collarMesh.position.y = 0.71;
   collarMesh.castShadow = true;
   bodyGroup.add(collarMesh);
-  disposables.push(collarGeo, collarMat);
 
-  // 4. Crowned Head Sphere Finial
-  const headGeo = new THREE.SphereGeometry(0.165, 24, 20);
+  // Crisp bright ivory neck ring beneath collar for classic chess contrast
+  const ivoryMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8ea,
+    emissive: new THREE.Color(0xfff4d6),
+    emissiveIntensity: 0.16,
+    roughness: 0.35,
+    metalness: 0.05,
+  });
+  const ivoryNeckGeo = new THREE.TorusGeometry(0.16, 0.022, 10, 24);
+  const ivoryNeck = new THREE.Mesh(ivoryNeckGeo, ivoryMat);
+  ivoryNeck.rotation.x = Math.PI / 2;
+  ivoryNeck.position.y = 0.64;
+  bodyGroup.add(ivoryNeck);
+  disposables.push(goldMat, baseRingGeo, collarGeo, ivoryMat, ivoryNeckGeo);
+
+  // 4. Prominent Staunton Chess Orb Head (tall & clearly visible from top-down camera)
+  const headGeo = new THREE.SphereGeometry(0.215, 26, 22);
   const headMesh = new THREE.Mesh(headGeo, bodyMat);
-  headMesh.position.y = 0.72;
+  headMesh.position.y = 0.89;
+  headMesh.scale.set(1.0, 1.08, 1.0);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   bodyGroup.add(headMesh);
   disposables.push(headGeo);
 
-  // 5. Gold crown pip on top of head
-  const finialGeo = new THREE.SphereGeometry(0.045, 16, 12);
-  const finialMesh = new THREE.Mesh(finialGeo, collarMat);
-  finialMesh.position.y = 0.88;
-  bodyGroup.add(finialMesh);
-  disposables.push(finialGeo);
+  // 5. Royal Chess Crown Tip & Diadem Ring (reads cleanly from overhead mobile angle)
+  const diademGeo = new THREE.TorusGeometry(0.115, 0.02, 10, 24);
+  const diademMesh = new THREE.Mesh(diademGeo, goldMat);
+  diademMesh.rotation.x = Math.PI / 2;
+  diademMesh.position.y = 1.07;
+  bodyGroup.add(diademMesh);
 
-  // 6. Selectable glowing halo ring on floor (hidden unless legal move)
-  const haloGeo = new THREE.RingGeometry(0.32, 0.43, 32);
+  const finialGeo = new THREE.SphereGeometry(0.062, 16, 14);
+  const finialMesh = new THREE.Mesh(finialGeo, goldMat);
+  finialMesh.position.y = 1.12;
+  bodyGroup.add(finialMesh);
+  disposables.push(diademGeo, finialGeo);
+
+  // 6. Bold Selectable Golden Halo Ring on Floor
+  const haloGeo = new THREE.RingGeometry(0.38, 0.51, 36);
   const haloMat = new THREE.MeshBasicMaterial({
-    color: 0xffdf6b,
+    color: 0xffe46b,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.95,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -314,16 +351,16 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   });
   const haloMesh = new THREE.Mesh(haloGeo, haloMat);
   haloMesh.rotation.x = -Math.PI / 2;
-  haloMesh.position.y = 0.025;
+  haloMesh.position.y = 0.03;
   haloMesh.visible = false;
   group.add(haloMesh);
   disposables.push(haloGeo, haloMat);
 
-  // 7. Invisible simplified raycast hit cylinder
-  const hitGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.98, 12);
+  // 7. Invisible simplified raycast hit cylinder (generous tap target for mobile)
+  const hitGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.24, 12);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-  hitMesh.position.y = 0.49;
+  hitMesh.position.y = 0.62;
   hitMesh.layers.set(1);
   hitMesh.userData = { kind: 'pawn', color, pawnId };
   group.add(hitMesh);
@@ -477,4 +514,412 @@ export function getDiceEulerForValue(value: number): THREE.Euler {
     default:
       return new THREE.Euler(0, 0, -Math.PI / 2);
   }
+}
+
+export interface DancingRobotHandle {
+  group: THREE.Group;
+  hipGroup: THREE.Group;
+  torsoGroup: THREE.Group;
+  headGroup: THREE.Group;
+  leftArmGroup: THREE.Group;
+  rightArmGroup: THREE.Group;
+  leftLegGroup: THREE.Group;
+  rightLegGroup: THREE.Group;
+  floorGlowRing: THREE.Mesh;
+  setWinnerColor: (color: PlayerColor) => void;
+  dispose: () => void;
+}
+
+/**
+ * Composite 10-part 3D Dancing Trophy Robot that pops onto the board center
+ * and dances rhythmically to the Dhol beats when all 4 pawns reach home.
+ */
+export function createDancingRobotAssembly(): DancingRobotHandle {
+  const group = new THREE.Group();
+  group.visible = false;
+  const disposables: { dispose: () => void }[] = [];
+
+  const bodyMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf7f8fc,
+    roughness: 0.22,
+    metalness: 0.35,
+    clearcoat: 0.8,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: 0xffc800,
+    emissive: new THREE.Color(0xffc800),
+    emissiveIntensity: 0.45,
+    roughness: 0.28,
+    metalness: 0.55,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xf7cc56,
+    emissive: new THREE.Color(0x6e4e05),
+    emissiveIntensity: 0.25,
+    metalness: 0.88,
+    roughness: 0.2,
+  });
+  const darkJointMat = new THREE.MeshStandardMaterial({
+    color: 0x262230,
+    roughness: 0.6,
+    metalness: 0.4,
+  });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: 0x161422,
+    emissive: new THREE.Color(0x00e5ff),
+    emissiveIntensity: 0.8,
+    roughness: 0.15,
+  });
+  disposables.push(bodyMat, accentMat, goldMat, darkJointMat, visorMat);
+
+  // Spotlight dance floor glow ring
+  const floorRingGeo = new THREE.RingGeometry(0.95, 1.32, 40);
+  const floorRingMat = new THREE.MeshBasicMaterial({
+    color: 0xffd740,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+  });
+  const floorGlowRing = new THREE.Mesh(floorRingGeo, floorRingMat);
+  floorGlowRing.rotation.x = -Math.PI / 2;
+  floorGlowRing.position.y = 0.04;
+  group.add(floorGlowRing);
+  disposables.push(floorRingGeo, floorRingMat);
+
+  // Hip root (bounces above y = 0)
+  const hipGroup = new THREE.Group();
+  hipGroup.position.y = 0.92;
+  group.add(hipGroup);
+
+  const pelvisGeo = new THREE.CylinderGeometry(0.36, 0.3, 0.24, 16);
+  const pelvisMesh = new THREE.Mesh(pelvisGeo, darkJointMat);
+  pelvisMesh.castShadow = true;
+  hipGroup.add(pelvisMesh);
+  disposables.push(pelvisGeo);
+
+  // Left & Right Legs (pivoted at hip)
+  const thighGeo = new THREE.CapsuleGeometry(0.12, 0.44, 6, 12);
+  const bootGeo = new THREE.BoxGeometry(0.28, 0.18, 0.38);
+  disposables.push(thighGeo, bootGeo);
+
+  const makeLeg = (side: -1 | 1): THREE.Group => {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.24, -0.1, 0);
+    const legMesh = new THREE.Mesh(thighGeo, bodyMat);
+    legMesh.position.y = -0.34;
+    legMesh.castShadow = true;
+    const bootMesh = new THREE.Mesh(bootGeo, accentMat);
+    bootMesh.position.set(0, -0.7, 0.05);
+    bootMesh.castShadow = true;
+    leg.add(legMesh, bootMesh);
+    return leg;
+  };
+
+  const leftLegGroup = makeLeg(-1);
+  const rightLegGroup = makeLeg(1);
+  hipGroup.add(leftLegGroup, rightLegGroup);
+
+  // Torso (sways & tilts on hip)
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.y = 0.16;
+  hipGroup.add(torsoGroup);
+
+  const chestGeo = new THREE.BoxGeometry(0.86, 0.82, 0.56);
+  const chestMesh = new THREE.Mesh(chestGeo, bodyMat);
+  chestMesh.position.y = 0.44;
+  chestMesh.castShadow = true;
+  torsoGroup.add(chestMesh);
+
+  // Glowing winner-colored chest equalizer plate
+  const chestPlateGeo = new THREE.BoxGeometry(0.56, 0.42, 0.6);
+  const chestPlate = new THREE.Mesh(chestPlateGeo, accentMat);
+  chestPlate.position.y = 0.46;
+  torsoGroup.add(chestPlate);
+
+  // Gold shoulder belt/collar
+  const chestTrimGeo = new THREE.TorusGeometry(0.32, 0.045, 10, 24);
+  const chestTrim = new THREE.Mesh(chestTrimGeo, goldMat);
+  chestTrim.rotation.x = Math.PI / 2;
+  chestTrim.position.y = 0.88;
+  torsoGroup.add(chestTrim);
+  disposables.push(chestGeo, chestPlateGeo, chestTrimGeo);
+
+  // Articulated Left & Right Arms
+  const shoulderGeo = new THREE.SphereGeometry(0.14, 14, 12);
+  const armGeo = new THREE.CapsuleGeometry(0.1, 0.46, 6, 12);
+  const handGeo = new THREE.SphereGeometry(0.14, 14, 12);
+  disposables.push(shoulderGeo, armGeo, handGeo);
+
+  const makeArm = (side: -1 | 1): THREE.Group => {
+    const arm = new THREE.Group();
+    arm.position.set(side * 0.56, 0.72, 0);
+    const shoulder = new THREE.Mesh(shoulderGeo, goldMat);
+    const forearm = new THREE.Mesh(armGeo, bodyMat);
+    forearm.position.set(0, -0.32, 0);
+    forearm.castShadow = true;
+    const hand = new THREE.Mesh(handGeo, accentMat);
+    hand.position.set(0, -0.64, 0);
+    arm.add(shoulder, forearm, hand);
+    return arm;
+  };
+
+  const leftArmGroup = makeArm(-1);
+  const rightArmGroup = makeArm(1);
+  torsoGroup.add(leftArmGroup, rightArmGroup);
+
+  // Head with Visor Eyes & Crown Antenna
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 0.96;
+  torsoGroup.add(headGroup);
+
+  const headGeo = new THREE.BoxGeometry(0.68, 0.54, 0.56);
+  const headMesh = new THREE.Mesh(headGeo, bodyMat);
+  headMesh.position.y = 0.28;
+  headMesh.castShadow = true;
+  headGroup.add(headMesh);
+
+  const visorGeo = new THREE.BoxGeometry(0.54, 0.2, 0.12);
+  const visorMesh = new THREE.Mesh(visorGeo, visorMat);
+  visorMesh.position.set(0, 0.3, 0.26);
+  headGroup.add(visorMesh);
+
+  // Twin glowing headphones/ears + crown antenna
+  const earGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.1, 16);
+  const leftEar = new THREE.Mesh(earGeo, goldMat);
+  leftEar.rotation.z = Math.PI / 2;
+  leftEar.position.set(-0.37, 0.28, 0);
+  const rightEar = new THREE.Mesh(earGeo, goldMat);
+  rightEar.rotation.z = Math.PI / 2;
+  rightEar.position.set(0.37, 0.28, 0);
+
+  const antennaStemGeo = new THREE.CylinderGeometry(0.03, 0.04, 0.28, 10);
+  const antennaStem = new THREE.Mesh(antennaStemGeo, goldMat);
+  antennaStem.position.set(0, 0.68, 0);
+  const antennaOrbGeo = new THREE.SphereGeometry(0.09, 14, 12);
+  const antennaOrb = new THREE.Mesh(antennaOrbGeo, accentMat);
+  antennaOrb.position.set(0, 0.84, 0);
+
+  headGroup.add(leftEar, rightEar, antennaStem, antennaOrb);
+  disposables.push(headGeo, visorGeo, earGeo, antennaStemGeo, antennaOrbGeo);
+
+  return {
+    group,
+    hipGroup,
+    torsoGroup,
+    headGroup,
+    leftArmGroup,
+    rightArmGroup,
+    leftLegGroup,
+    rightLegGroup,
+    floorGlowRing,
+    setWinnerColor: (color: PlayerColor) => {
+      const hex = new THREE.Color(PLAYER_VISUALS[color].hex);
+      accentMat.color.copy(hex);
+      accentMat.emissive.copy(hex);
+      visorMat.emissive.copy(hex);
+      floorRingMat.color.copy(hex);
+    },
+    dispose: () => {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+export interface ConfettiBurstHandle {
+  group: THREE.Group;
+  spawnBurst: (originX: number, originY: number, originZ: number, count: number, speedScale?: number) => void;
+  triggerShockwave: (colorHex: string) => void;
+  update: (dt: number) => void;
+  clear: () => void;
+  dispose: () => void;
+}
+
+interface ConfettiParticle {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  vrx: number;
+  vry: number;
+  life: number;
+  maxLife: number;
+  scale: number;
+}
+
+/**
+ * Reusable InstancedMesh 3D Confetti + Golden Expanding Shockwave Ring.
+ */
+export function createCelebrationEffectsAssembly(): ConfettiBurstHandle {
+  const MAX_PARTICLES = 110;
+  const group = new THREE.Group();
+  const disposables: { dispose: () => void }[] = [];
+
+  const shardGeo = new THREE.OctahedronGeometry(0.14, 0);
+  const shardMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const instanced = new THREE.InstancedMesh(shardGeo, shardMat, MAX_PARTICLES);
+  instanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  instanced.frustumCulled = false;
+
+  const palette = [
+    new THREE.Color('#FF1726'),
+    new THREE.Color('#00C938'),
+    new THREE.Color('#FFC800'),
+    new THREE.Color('#006BFF'),
+    new THREE.Color('#FFFFFF'),
+    new THREE.Color('#FF4DF0'),
+  ];
+  const dummy = new THREE.Object3D();
+  const particles: ConfettiParticle[] = [];
+
+  for (let i = 0; i < MAX_PARTICLES; i++) {
+    particles.push({
+      active: false,
+      x: 0,
+      y: -10,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      rx: 0,
+      ry: 0,
+      rz: 0,
+      vrx: 0,
+      vry: 0,
+      life: 0,
+      maxLife: 1,
+      scale: 0,
+    });
+    dummy.position.set(0, -10, 0);
+    dummy.scale.setScalar(0);
+    dummy.updateMatrix();
+    instanced.setMatrixAt(i, dummy.matrix);
+    instanced.setColorAt(i, palette[i % palette.length]);
+  }
+  instanced.instanceMatrix.needsUpdate = true;
+  if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
+  group.add(instanced);
+  disposables.push(shardGeo, shardMat);
+
+  // Golden expanding shockwave ring on board
+  const waveGeo = new THREE.RingGeometry(0.45, 0.72, 40);
+  const waveMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf5a,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+  });
+  const waveMesh = new THREE.Mesh(waveGeo, waveMat);
+  waveMesh.rotation.x = -Math.PI / 2;
+  waveMesh.position.y = 0.04;
+  waveMesh.visible = false;
+  group.add(waveMesh);
+  disposables.push(waveGeo, waveMat);
+
+  let waveElapsed = 0;
+  let waveActive = false;
+  let cursor = 0;
+
+  return {
+    group,
+    spawnBurst: (ox, oy, oz, count, speedScale = 1) => {
+      for (let n = 0; n < count; n++) {
+        const p = particles[cursor];
+        cursor = (cursor + 1) % MAX_PARTICLES;
+        const angle = Math.random() * Math.PI * 2;
+        const radial = (1.6 + Math.random() * 4.4) * speedScale;
+        p.active = true;
+        p.x = ox;
+        p.y = oy;
+        p.z = oz;
+        p.vx = Math.cos(angle) * radial;
+        p.vy = (5.2 + Math.random() * 5.8) * speedScale;
+        p.vz = Math.sin(angle) * radial;
+        p.rx = Math.random() * Math.PI;
+        p.ry = Math.random() * Math.PI;
+        p.rz = Math.random() * Math.PI;
+        p.vrx = (Math.random() - 0.5) * 14;
+        p.vry = (Math.random() - 0.5) * 14;
+        p.life = 0;
+        p.maxLife = 1.35 + Math.random() * 0.75;
+        p.scale = 0.85 + Math.random() * 0.9;
+      }
+    },
+    triggerShockwave: (colorHex: string) => {
+      waveActive = true;
+      waveElapsed = 0;
+      waveMesh.visible = true;
+      waveMesh.scale.setScalar(0.5);
+      waveMat.color.set(colorHex);
+      waveMat.opacity = 0.95;
+    },
+    update: (dt: number) => {
+      let anyUpdated = false;
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        const p = particles[i];
+        if (!p.active) continue;
+        anyUpdated = true;
+        p.life += dt;
+        if (p.life >= p.maxLife || p.y < -0.2) {
+          p.active = false;
+          dummy.position.set(0, -10, 0);
+          dummy.scale.setScalar(0);
+          dummy.updateMatrix();
+          instanced.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+
+        p.vy -= 11.5 * dt;
+        p.vx *= 1 - 0.45 * dt;
+        p.vz *= 1 - 0.45 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.rx += p.vrx * dt;
+        p.ry += p.vry * dt;
+
+        const fade = 1 - Math.pow(p.life / p.maxLife, 2);
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.rotation.set(p.rx, p.ry, p.rz);
+        dummy.scale.set(p.scale * fade, p.scale * 0.45 * fade, p.scale * fade);
+        dummy.updateMatrix();
+        instanced.setMatrixAt(i, dummy.matrix);
+      }
+      if (anyUpdated) {
+        instanced.instanceMatrix.needsUpdate = true;
+      }
+
+      if (waveActive) {
+        waveElapsed += dt;
+        const t = Math.min(1, waveElapsed / 0.85);
+        const s = 0.6 + t * 5.2;
+        waveMesh.scale.set(s, s, 1);
+        waveMat.opacity = (1 - t) * 0.92;
+        if (t >= 1) {
+          waveActive = false;
+          waveMesh.visible = false;
+        }
+      }
+    },
+    clear: () => {
+      waveActive = false;
+      waveMesh.visible = false;
+      for (let i = 0; i < MAX_PARTICLES; i++) {
+        particles[i].active = false;
+        dummy.position.set(0, -10, 0);
+        dummy.scale.setScalar(0);
+        dummy.updateMatrix();
+        instanced.setMatrixAt(i, dummy.matrix);
+      }
+      instanced.instanceMatrix.needsUpdate = true;
+    },
+    dispose: () => {
+      for (const d of disposables) d.dispose();
+    },
+  };
 }

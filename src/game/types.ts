@@ -36,6 +36,7 @@ export interface MoveRecord {
   diceValue: number;
   captured: { color: PlayerColor; pawnId: number }[];
   bonusRoll: boolean;
+  allFourHome?: boolean;
   forfeitedThreeSixes?: boolean;
   timestamp: number;
 }
