@@ -166,11 +166,8 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
   });
   const boardTopMat = new THREE.MeshStandardMaterial({
     map: boardTex,
-    emissive: new THREE.Color(0xffffff),
-    emissiveMap: boardTex,
-    emissiveIntensity: 0.06,
-    envMapIntensity: 0.03,
-    roughness: 0.92,
+    envMapIntensity: 0.0,
+    roughness: 0.96,
     metalness: 0.0,
   });
   const boardMesh = new THREE.Mesh(boardGeo, [
@@ -268,9 +265,9 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(vis.hex),
     emissive: new THREE.Color(vis.darkHex),
-    emissiveIntensity: 0.14,
-    envMapIntensity: 0.42,
-    roughness: 0.22,
+    emissiveIntensity: 0.05,
+    envMapIntensity: 0.34,
+    roughness: 0.2,
     metalness: 0.04,
     clearcoat: 0.85,
     clearcoatRoughness: 0.14,

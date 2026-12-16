@@ -3,15 +3,21 @@ import diceRollCleanUrl from '../assets/audio/dice-roll-clean.mp3';
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private diceDistanceGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private diceBuffer: AudioBuffer | null = null;
   private diceLoadStarted = false;
   private activeDiceSource: AudioBufferSourceNode | null = null;
   private diceFallbackAudio: HTMLAudioElement | null = null;
+  private spatialScale = 1.0;
   private muted = false;
   private celebrationTimers: number[] = [];
 
-  private ensureContext(): { ctx: AudioContext; master: GainNode } | null {
+  private ensureContext(): {
+    ctx: AudioContext;
+    master: GainNode;
+    spatial: GainNode;
+  } | null {
     if (this.muted || typeof window === 'undefined') return null;
 
     if (!this.ctx) {
@@ -34,6 +40,11 @@ class SoundEngine {
       master.connect(compressor);
       compressor.connect(this.ctx.destination);
       this.masterGain = master;
+
+      const spatial = this.ctx.createGain();
+      spatial.gain.setValueAtTime(this.spatialScale, this.ctx.currentTime);
+      spatial.connect(master);
+      this.diceDistanceGain = spatial;
     }
 
     if (this.ctx.state === 'suspended') {
@@ -44,8 +55,32 @@ class SoundEngine {
       this.preloadDiceAudio(this.ctx);
     }
 
-    if (!this.masterGain) return null;
-    return { ctx: this.ctx, master: this.masterGain };
+    if (!this.masterGain || !this.diceDistanceGain) return null;
+    return {
+      ctx: this.ctx,
+      master: this.masterGain,
+      spatial: this.diceDistanceGain,
+    };
+  }
+
+  /**
+   * Adjusts dice & board sound loudness smoothly based on camera distance to the center dice.
+   * Closer camera -> louder (up to 1.55x); farther camera -> softer (down to 0.20x).
+   */
+  public setDiceDistance(distance: number, referenceDistance: number): void {
+    const safeRef = Math.max(12, referenceDistance);
+    const safeDist = Math.max(10, distance);
+    const ratio = safeRef / safeDist;
+    const nextScale = Math.min(1.55, Math.max(0.2, Math.pow(ratio, 1.15)));
+    this.spatialScale = nextScale;
+
+    if (this.ctx && this.diceDistanceGain) {
+      this.diceDistanceGain.gain.setTargetAtTime(
+        nextScale,
+        this.ctx.currentTime,
+        0.04
+      );
+    }
   }
 
   private preloadDiceAudio(ctx: AudioContext): void {
@@ -136,12 +171,12 @@ class SoundEngine {
   }
 
   /**
-   * Play noise-cleaned real dice roll sound synced with faster 3D dice spin.
+   * Play noise-cleaned real dice roll sound scaled by camera proximity to the dice.
    */
   public playDiceRoll(): void {
     const audio = this.ensureContext();
     if (!audio) return;
-    const { ctx, master } = audio;
+    const { ctx, spatial } = audio;
     const now = ctx.currentTime;
 
     if (this.activeDiceSource) {
@@ -163,11 +198,11 @@ class SoundEngine {
       hp.frequency.setValueAtTime(185, now);
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(1.25, now);
+      gain.gain.setValueAtTime(1.08, now);
 
       src.connect(hp);
       hp.connect(gain);
-      gain.connect(master);
+      gain.connect(spatial);
 
       src.onended = () => {
         if (this.activeDiceSource === src) {
@@ -184,7 +219,7 @@ class SoundEngine {
       const el = this.diceFallbackAudio
         ? (this.diceFallbackAudio.cloneNode(true) as HTMLAudioElement)
         : new Audio(diceRollCleanUrl);
-      el.volume = 0.95;
+      el.volume = Math.min(1, Math.max(0.16, 0.72 * this.spatialScale));
       el.playbackRate = 1.05;
       void el.play().catch(() => {
         // ignore autoplay rejections
@@ -200,7 +235,7 @@ class SoundEngine {
   public playDiceLand(): void {
     const audio = this.ensureContext();
     if (!audio) return;
-    const { ctx, master } = audio;
+    const { ctx, spatial } = audio;
     const now = ctx.currentTime;
 
     const osc = ctx.createOscillator();
@@ -211,11 +246,11 @@ class SoundEngine {
     gain.gain.setValueAtTime(0.42, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
     osc.connect(gain);
-    gain.connect(master);
+    gain.connect(spatial);
     osc.start(now);
     osc.stop(now + 0.15);
 
-    this.scheduleNoiseBurst(ctx, master, now, 0.04, 1500, 1.8, 0.24);
+    this.scheduleNoiseBurst(ctx, spatial, now, 0.04, 1500, 1.8, 0.24);
   }
 
   /**
@@ -224,7 +259,7 @@ class SoundEngine {
   public playPawnHop(stepIndex: number): void {
     const audio = this.ensureContext();
     if (!audio) return;
-    const { ctx, master } = audio;
+    const { ctx, spatial } = audio;
     const now = ctx.currentTime;
 
     const osc = ctx.createOscillator();
@@ -236,20 +271,20 @@ class SoundEngine {
     gain.gain.setValueAtTime(0.32, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(gain);
-    gain.connect(master);
+    gain.connect(spatial);
     osc.start(now);
     osc.stop(now + 0.12);
 
-    this.scheduleNoiseBurst(ctx, master, now, 0.03, 980, 2.2, 0.16);
+    this.scheduleNoiseBurst(ctx, spatial, now, 0.03, 980, 2.2, 0.16);
   }
 
   public playCapture(): void {
     const audio = this.ensureContext();
     if (!audio) return;
-    const { ctx, master } = audio;
+    const { ctx, spatial } = audio;
     const now = ctx.currentTime;
 
-    this.scheduleNoiseBurst(ctx, master, now, 0.09, 900, 1.2, 0.45);
+    this.scheduleNoiseBurst(ctx, spatial, now, 0.09, 900, 1.2, 0.45);
     const notes = [480, 340, 210];
     notes.forEach((freq, idx) => {
       const t = now + idx * 0.055;
@@ -261,7 +296,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.22, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
       osc.connect(gain);
-      gain.connect(master);
+      gain.connect(spatial);
       osc.start(t);
       osc.stop(t + 0.16);
     });

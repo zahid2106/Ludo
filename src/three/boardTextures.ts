@@ -106,30 +106,17 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.strokeStyle = vis.darkHex;
     ctx.stroke();
 
-    // 4 vivid circular chess-piece sockets with bold outer contrast ring
+    // 4 clean neutral chess-piece sockets (no bright color underneath resting pawns)
     for (const slot of YARD_SLOT_COORDS[yr.color]) {
       const sx = (slot.col + 0.5) * cell;
       const sy = (slot.row + 0.5) * cell;
       ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.54, 0, Math.PI * 2);
-      ctx.fillStyle = vis.hex;
-      ctx.fill();
-      ctx.lineWidth = 4.5;
-      ctx.strokeStyle = vis.darkHex;
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.34, 0, Math.PI * 2);
-      ctx.fillStyle = '#FFFFFF';
+      ctx.arc(sx, sy, cell * 0.48, 0, Math.PI * 2);
+      ctx.fillStyle = '#F3F1EC';
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = vis.darkHex;
+      ctx.strokeStyle = '#D2CEC4';
       ctx.stroke();
-
-      ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.23, 0, Math.PI * 2);
-      ctx.fillStyle = vis.hex;
-      ctx.fill();
     }
   }
 

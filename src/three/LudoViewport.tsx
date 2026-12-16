@@ -183,7 +183,7 @@ export function LudoViewport({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 0.9;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -258,10 +258,10 @@ export function LudoViewport({
     controls.addEventListener('start', handleControlsStart);
 
     // 3-Point Warm/Cool Studio Lighting calibrated to preserve deep saturated colors
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x3b265c, 0.62);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x321d52, 0.44);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 0.98);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 0.72);
     keyLight.position.set(10, 20, 9);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -275,7 +275,7 @@ export function LudoViewport({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.42);
+    const rimLight = new THREE.DirectionalLight(0xa5c8ff, 0.32);
     rimLight.position.set(-12, 9, -11);
     scene.add(rimLight);
 
@@ -320,6 +320,7 @@ export function LudoViewport({
     let grandCelebrateWinner: PlayerColor | null = null;
     let grandCelebrateElapsed = 0;
     let nextFireworkBurstAt = 0;
+    let lastReportedDiceDist = -1;
 
     // Initialize pawn positions from current state
     for (const color of COLOR_ORDER) {
@@ -670,6 +671,18 @@ export function LudoViewport({
         controls.update();
       }
 
+      // Sync camera-to-dice proximity volume (closer = louder, farther = softer)
+      const camDistToDice = camera.position.distanceTo(dice.cubeGroup.position);
+      if (Math.abs(camDistToDice - lastReportedDiceDist) > 0.2) {
+        lastReportedDiceDist = camDistToDice;
+        const refFitDist = computeFitDistance(
+          camera.aspect,
+          camera.fov,
+          titleScreenRef.current
+        );
+        soundEngine.setDiceDistance(camDistToDice, refFitDist);
+      }
+
       // Reset grand celebration cleanly if a new match starts
       if (
         grandCelebrateWinner &&
@@ -872,7 +885,7 @@ export function LudoViewport({
             handle.bodyMat.emissiveIntensity = 0.36 + pulseWave * 0.34;
           } else {
             handle.bodyMat.emissiveIntensity =
-              st.phase === 'selecting_move' && !titleScreenRef.current ? 0.08 : 0.14;
+              st.phase === 'selecting_move' && !titleScreenRef.current ? 0.03 : 0.06;
           }
 
           if (hop) {

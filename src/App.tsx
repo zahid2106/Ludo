@@ -1,5 +1,4 @@
 import {
-  Bot,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -14,7 +13,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import royalLudoLogo from './assets/images/royal_ludo_logo_1797436503780.jpg';
+import royalLudoLogo from './assets/images/royal_ludo_4v4_logo_1797440251832.jpg';
 import { LobbyModal } from './components/LobbyModal.tsx';
 import {
   PLAYER_VISUALS,
@@ -153,7 +152,7 @@ export default function App() {
   const activeState = mode === 'lan_room' && lanState ? lanState : localState;
   const turnColor = getCurrentTurnColor(activeState);
 
-  // Trigger single-pawn home toast & delayed Victory Modal so Dancing Robot + Dhol Beats are clearly visible
+  // Trigger single-pawn home toast & auto-dismiss strictly after 3 seconds
   useEffect(() => {
     const mv = activeState.lastMove;
     if (mv && mv.id !== lastCelebratedMoveRef.current) {
@@ -161,11 +160,17 @@ export default function App() {
       if (mv.toProgress === 56 && !mv.allFourHome && activeState.phase !== 'finished') {
         const seatName = activeState.seats[mv.color]?.name ?? PLAYER_VISUALS[mv.color].label;
         setHomeToast({ color: mv.color, name: seatName });
-        const t = window.setTimeout(() => setHomeToast(null), 2400);
-        return () => window.clearTimeout(t);
       }
     }
   }, [activeState.lastMove, activeState.phase, activeState.seats]);
+
+  useEffect(() => {
+    if (!homeToast) return;
+    const t = window.setTimeout(() => {
+      setHomeToast(null);
+    }, 3000);
+    return () => window.clearTimeout(t);
+  }, [homeToast]);
 
   useEffect(() => {
     if (screen === 'playing' && activeState.phase === 'finished') {
@@ -620,7 +625,6 @@ export default function App() {
 
   const activeVis = PLAYER_VISUALS[turnColor];
   const bottomColor = cameraTargetColor;
-  const bottomSeat = activeState.seats[bottomColor];
   const bottomVis = PLAYER_VISUALS[bottomColor];
   const humanOpponentColors = activeState.activeColors.filter(
     (c) => c !== bottomColor && activeState.seats[c].control !== 'bot'
@@ -767,7 +771,7 @@ export default function App() {
         <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between px-3 md:px-5 hud-safe-top hud-safe-bottom">
           {/* TOP ZONE: Circular Menu Controls + Match Status + Opponent Cards Above Board */}
           <div className="space-y-2.5">
-            {/* Row 1: Top Controls & Status */}
+            {/* Row 1: Top Controls (Status banner pill removed) */}
             <div className="flex items-center justify-between gap-2">
               <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
                 <button
@@ -788,21 +792,11 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Compact Status Banner */}
-              <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1C122D]/92 border border-white/15 max-w-[70%] shadow">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: activeVis.hex }}
-                />
-                <span className="text-xs font-medium text-stone-100 truncate">
-                  {activeState.statusBanner}
-                </span>
-                {mode === 'lan_room' && (
-                  <span className="font-mono-num text-[11px] font-semibold text-amber-300 shrink-0 pl-1 border-l border-white/15">
-                    {activeState.roomCode}
-                  </span>
-                )}
-              </div>
+              {mode === 'lan_room' && (
+                <div className="pointer-events-auto px-2.5 py-1 rounded-full bg-[#1C122D]/90 border border-white/15 font-mono-num text-[11px] font-semibold text-amber-300 shadow">
+                  {activeState.roomCode}
+                </div>
+              )}
 
               <button
                 type="button"
@@ -866,42 +860,13 @@ export default function App() {
             )}
 
             {!dockCollapsed && (
-              <div className="pointer-events-auto w-full max-w-lg bg-[#1C122D]/95 border border-white/15 rounded-2xl p-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5 shadow-2xl">
-                {/* Bottom Player Seat Card (No pawn counters) */}
-                <div
-                  className="flex items-center gap-2 px-2.5 py-2 rounded-xl border-2 min-w-0 shrink-0"
-                  style={{
-                    backgroundColor: '#130C20',
-                    borderColor:
-                      bottomColor === turnColor ? bottomVis.hex : 'rgba(255,255,255,0.16)',
-                  }}
-                >
-                  <div
-                    className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-white font-display font-bold text-sm"
-                    style={{ backgroundColor: bottomVis.hex }}
-                  >
-                    {bottomSeat.control === 'bot' ? (
-                      <Bot className="w-4 h-4" />
-                    ) : (
-                      <User className="w-4 h-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0 leading-tight">
-                    <div className="text-xs font-semibold text-white truncate max-w-[72px]">
-                      {bottomSeat.name}
-                    </div>
-                    <div className="text-[10px] text-stone-300">
-                      {bottomVis.label}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Tall & Elongated Tactile Dice Roll Button */}
+              <div className="pointer-events-auto w-full max-w-md bg-[#1C122D]/95 border border-white/15 rounded-2xl p-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5 shadow-2xl">
+                {/* Large Tall Tactile Dice Roll Button (Player card removed) */}
                 <button
                   type="button"
                   onClick={handleRollDice}
                   disabled={!canRollNow}
-                  className={`flex-1 min-h-[70px] sm:min-h-[76px] flex items-center justify-center gap-3 px-4 py-3 rounded-2xl border-2 transition-all ${
+                  className={`flex-1 min-h-[72px] sm:min-h-[78px] flex items-center justify-center gap-3.5 px-5 py-3 rounded-2xl border-2 transition-all ${
                     canRollNow
                       ? 'bg-amber-500 hover:bg-amber-400 active:scale-[0.98] border-amber-200 text-stone-950 cursor-pointer shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
                       : 'bg-[#130C20] border-white/15 text-stone-200 cursor-default'
@@ -909,7 +874,7 @@ export default function App() {
                 >
                   <DiceFaceGraphic
                     value={activeState.currentDice ?? activeState.lastMove?.diceValue ?? 1}
-                    size={46}
+                    size={48}
                   />
                   <div className="text-left leading-tight">
                     <div className="text-base sm:text-lg font-extrabold tracking-wide whitespace-nowrap">
@@ -922,10 +887,14 @@ export default function App() {
                         : 'WAIT'}
                     </div>
                     <div
-                      className={`text-[11px] whitespace-nowrap ${
+                      className={`text-[11px] flex items-center gap-1.5 whitespace-nowrap ${
                         canRollNow ? 'text-stone-900 font-semibold' : 'text-stone-400'
                       }`}
                     >
+                      <span
+                        className="w-2 h-2 rounded-full inline-block shrink-0"
+                        style={{ backgroundColor: activeVis.hex }}
+                      />
                       {canRollNow
                         ? 'Tap to roll'
                         : activeState.phase === 'selecting_move' && canLocalInteract
@@ -978,9 +947,9 @@ export default function App() {
         </div>
       )}
 
-      {/* CELEBRATION BANNER (Single Pawn Home Toast or Grand Robot + Dhol Showcase) */}
+      {/* CELEBRATION BANNER (Single Pawn Home Toast auto-hides in 3s, or Grand Robot + Dhol Showcase) */}
       {screen === 'playing' && homeToast && activeState.phase !== 'finished' && (
-        <div className="fixed top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div
             className="px-4 py-2 rounded-xl bg-[#1C122D] border-2 shadow-2xl flex items-center gap-2 text-xs font-bold text-white whitespace-nowrap"
             style={{ borderColor: PLAYER_VISUALS[homeToast.color].hex }}
