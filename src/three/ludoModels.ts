@@ -163,8 +163,11 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
   });
   const boardTopMat = new THREE.MeshStandardMaterial({
     map: boardTex,
-    roughness: 0.42,
-    metalness: 0.02,
+    emissive: new THREE.Color(0xffffff),
+    emissiveMap: boardTex,
+    emissiveIntensity: 0.38,
+    roughness: 0.52,
+    metalness: 0.0,
   });
   const boardMesh = new THREE.Mesh(boardGeo, [
     boardSideMat,

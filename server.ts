@@ -258,8 +258,9 @@ async function startServer(): Promise<void> {
         }
 
         const seat = room.state.seats[assignedColor];
+        const isRejoin = seat.playerToken !== null && seat.playerToken === playerToken;
         seat.playerToken = playerToken || `tok_${Date.now()}`;
-        seat.name = seat.name && seat.playerToken === playerToken ? seat.name : playerName;
+        seat.name = isRejoin && seat.name ? seat.name : playerName;
         seat.connected = true;
 
         conn.roomCode = roomCode;

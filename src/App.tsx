@@ -2,7 +2,6 @@ import {
   Bot,
   ChevronDown,
   ChevronUp,
-  Code2,
   Compass,
   Menu,
   Pause,
@@ -16,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LobbyModal } from './components/LobbyModal.tsx';
-import { UnityExportModal } from './components/UnityExportModal.tsx';
 import {
   PLAYER_VISUALS,
   applyDiceRoll,
@@ -27,6 +25,11 @@ import {
   getCurrentTurnColor,
 } from './game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor } from './game/types.ts';
+import {
+  NearbyMultiplayerManager,
+  isAndroidNearbyAvailable,
+  type DiscoveredNearbyRoom,
+} from './network/nearbyBridge.ts';
 import { LudoViewport } from './three/LudoViewport.tsx';
 import { soundEngine } from './three/soundEngine.ts';
 
@@ -42,14 +45,6 @@ function getOrCreatePlayerToken(): string {
       : `tok_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   localStorage.setItem('ludo_player_token', created);
   return created;
-}
-
-function normalizeServerHost(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^https?:\/\//i, '')
-    .replace(/^wss?:\/\//i, '')
-    .replace(/\/+$/, '');
 }
 
 const PIP_MAP: Record<number, [number, number][]> = {
@@ -129,17 +124,21 @@ export default function App() {
     createInitialGameState('LOCAL', getActiveColorsForCount(4), 'waiting_roll')
   );
 
-  // LAN WebSocket Room State
+  const isNativeNearby = useMemo(() => isAndroidNearbyAvailable(), []);
+
+  // Multiplayer Room State (Google Nearby P2P_STAR on Android APK, WebSocket on Web)
   const wsRef = useRef<WebSocket | null>(null);
+  const nearbyRef = useRef<NearbyMultiplayerManager | null>(null);
   const [lanState, setLanState] = useState<LudoGameState | null>(null);
   const [lanColor, setLanColor] = useState<PlayerColor | null>(null);
   const [lanIsHost, setLanIsHost] = useState(false);
   const [lanError, setLanError] = useState<string | null>(null);
-  const [serverHost, setServerHost] = useState(() => localStorage.getItem('ludo_server_host') || '');
+  const [nearbyRooms, setNearbyRooms] = useState<DiscoveredNearbyRoom[]>([]);
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [isConnecting, setIsConnecting] = useState(false);
 
   // UI overlays & preferences
   const [showLobby, setShowLobby] = useState(false);
-  const [showUnityModal, setShowUnityModal] = useState(false);
   const [showPause, setShowPause] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -153,7 +152,7 @@ export default function App() {
   // Determine which colour the camera should face:
   // - Solo: always face Red (player's own colour)
   // - Pass & Play: smoothly rotate to face current turn's colour
-  // - LAN Room: face the phone's own assigned colour
+  // - Multiplayer Room: face the phone's own assigned colour
   const cameraTargetColor: PlayerColor =
     mode === 'lan_room' && lanColor
       ? lanColor
@@ -162,7 +161,7 @@ export default function App() {
       : activeState.activeColors[0] ?? 'red';
 
   const canLocalInteract = useMemo(() => {
-    if (screen !== 'playing' || showPause || showLobby || showUnityModal) {
+    if (screen !== 'playing' || showPause || showLobby) {
       return false;
     }
     if (activeState.phase !== 'waiting_roll' && activeState.phase !== 'selecting_move') {
@@ -177,7 +176,6 @@ export default function App() {
     screen,
     showPause,
     showLobby,
-    showUnityModal,
     activeState.phase,
     activeState.seats,
     mode,
@@ -185,21 +183,47 @@ export default function App() {
     turnColor,
   ]);
 
-  const handleChangeServerHost = useCallback((nextHost: string) => {
-    setServerHost(nextHost);
-    localStorage.setItem('ludo_server_host', nextHost);
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {
-        // ignore
-      }
-      wsRef.current = null;
-    }
-    setLanError(null);
-  }, []);
+  // Initialize Google Nearby Connections P2P_STAR Manager on Android APK
+  useEffect(() => {
+    if (!isNativeNearby) return;
+    const manager = new NearbyMultiplayerManager({
+      onStateUpdate: (nextState, yourColor, isHost) => {
+        setLanState(nextState);
+        setLanColor(yourColor);
+        setLanIsHost(isHost);
+        setLanError(null);
+        setIsConnecting(false);
+        setIsDiscovering(false);
+        if (nextState.phase !== 'lobby') {
+          setMode('lan_room');
+          setShowLobby(false);
+          setScreen('playing');
+        }
+      },
+      onError: (msg) => {
+        setIsConnecting(false);
+        setLanError(msg);
+      },
+      onRoomsDiscovered: (rooms) => {
+        setNearbyRooms(rooms);
+      },
+      onConnectionLost: (msg) => {
+        setIsConnecting(false);
+        setLanState(null);
+        setLanColor(null);
+        setLanIsHost(false);
+        setLanError(msg);
+        setShowLobby(true);
+      },
+    });
+    nearbyRef.current = manager;
+    return () => {
+      void manager.dispose();
+      nearbyRef.current = null;
+    };
+  }, [isNativeNearby]);
 
-  // Connect WebSocket helper for LAN Rooms
+  // Connect WebSocket helper for browser multiplayer (same origin, no manual IP)
   const ensureWebSocket = useCallback((): Promise<WebSocket> => {
     return new Promise((resolve, reject) => {
       const current = wsRef.current;
@@ -214,14 +238,8 @@ export default function App() {
           // ignore
         }
       }
-      const customHost = normalizeServerHost(serverHost);
-      const targetHost = customHost || window.location.host;
-      const proto = customHost
-        ? 'ws:'
-        : window.location.protocol === 'https:'
-        ? 'wss:'
-        : 'ws:';
-      const ws = new WebSocket(`${proto}//${targetHost}/ws`);
+      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -229,11 +247,7 @@ export default function App() {
         resolve(ws);
       };
       ws.onerror = () => {
-        setLanError(
-          customHost
-            ? `Could not connect to Wi-Fi room server at ${customHost}`
-            : 'Could not connect to Wi-Fi room server (enter Host IP:Port if playing from APK)'
-        );
+        setLanError('Could not connect to multiplayer room server.');
         reject(new Error('WebSocket error'));
       };
       ws.onmessage = (evt) => {
@@ -268,7 +282,7 @@ export default function App() {
         }
       };
     });
-  }, [serverHost]);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -338,27 +352,35 @@ export default function App() {
     }
   }, [screen, mode, showPause, localState, turnColor]);
 
-  // Roll Dice Handler (Local or LAN Host-Synced)
+  // Roll Dice Handler (Local or Nearby/LAN Host-Synced)
   const handleRollDice = useCallback(() => {
     if (!canLocalInteract || activeState.phase !== 'waiting_roll') return;
     if (mode === 'lan_room') {
-      wsRef.current?.send(JSON.stringify({ type: 'game:roll' }));
+      if (isNativeNearby) {
+        nearbyRef.current?.rollDice();
+      } else {
+        wsRef.current?.send(JSON.stringify({ type: 'game:roll' }));
+      }
     } else {
       setLocalState((prev) => {
         if (prev.phase !== 'waiting_roll') return prev;
         return applyDiceRoll(prev).nextState;
       });
     }
-  }, [canLocalInteract, activeState.phase, mode]);
+  }, [canLocalInteract, activeState.phase, mode, isNativeNearby]);
 
-  // Select Pawn Handler (Local or LAN Host-Synced)
+  // Select Pawn Handler (Local or Nearby/LAN Host-Synced)
   const handleSelectPawn = useCallback(
     (pawnId: number) => {
       if (!canLocalInteract || activeState.phase !== 'selecting_move') return;
       if (!activeState.legalPawnIds.includes(pawnId)) return;
 
       if (mode === 'lan_room') {
-        wsRef.current?.send(JSON.stringify({ type: 'game:move', pawnId }));
+        if (isNativeNearby) {
+          nearbyRef.current?.movePawn(pawnId);
+        } else {
+          wsRef.current?.send(JSON.stringify({ type: 'game:move', pawnId }));
+        }
       } else {
         setLocalState((prev) => {
           if (prev.phase !== 'selecting_move') return prev;
@@ -368,17 +390,15 @@ export default function App() {
         });
       }
     },
-    [canLocalInteract, activeState.phase, activeState.legalPawnIds, mode]
+    [canLocalInteract, activeState.phase, activeState.legalPawnIds, mode, isNativeNearby]
   );
 
-  // Auto-move if only 1 legal pawn exists in Solo mode after brief pause (QoL optional: let user tap or press 1/Enter)
-  // Actually let's allow Space/Enter to roll OR move the first legal pawn for smooth keyboard play!
+  // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (showLobby || showUnityModal) {
+      if (showLobby) {
         if (e.key === 'Escape') {
           setShowLobby(false);
-          setShowUnityModal(false);
         }
         return;
       }
@@ -421,7 +441,6 @@ export default function App() {
     mode,
     playerCount,
     showLobby,
-    showUnityModal,
     canLocalInteract,
     activeState.phase,
     activeState.legalPawnIds,
@@ -430,12 +449,35 @@ export default function App() {
     handleSelectPawn,
   ]);
 
-  // LAN Room Actions
+  // Multiplayer Room Actions (Nearby P2P_STAR on Android APK, WebSocket on Web)
+  const handleStartDiscovery = useCallback(() => {
+    if (!isNativeNearby || !nearbyRef.current) return;
+    setLanError(null);
+    setIsDiscovering(true);
+    void nearbyRef.current.startDiscovery();
+  }, [isNativeNearby]);
+
+  const handleStopDiscovery = useCallback(() => {
+    if (!isNativeNearby || !nearbyRef.current) return;
+    setIsDiscovering(false);
+    void nearbyRef.current.stopDiscovery();
+  }, [isNativeNearby]);
+
   const handleCreateRoom = async (
     playerName: string,
     count: 2 | 3 | 4,
     fillWithBots: boolean
   ) => {
+    setLanError(null);
+    if (isNativeNearby && nearbyRef.current) {
+      await nearbyRef.current.createHostRoom({
+        playerToken,
+        playerName,
+        playerCount: count,
+        fillWithBots,
+      });
+      return;
+    }
     try {
       const ws = await ensureWebSocket();
       ws.send(
@@ -450,6 +492,18 @@ export default function App() {
     } catch {
       // error handled in ensureWebSocket
     }
+  };
+
+  const handleJoinNearbyRoom = async (endpointId: string, playerName: string) => {
+    if (!isNativeNearby || !nearbyRef.current) return;
+    setLanError(null);
+    setIsConnecting(true);
+    setIsDiscovering(false);
+    await nearbyRef.current.joinRoom({
+      endpointId,
+      playerToken,
+      playerName,
+    });
   };
 
   const handleJoinRoom = async (roomCode: string, playerName: string) => {
@@ -469,19 +523,35 @@ export default function App() {
   };
 
   const handleToggleBot = (color: PlayerColor) => {
-    wsRef.current?.send(JSON.stringify({ type: 'room:toggle_bot', color }));
+    if (isNativeNearby) {
+      nearbyRef.current?.toggleBot(color);
+    } else {
+      wsRef.current?.send(JSON.stringify({ type: 'room:toggle_bot', color }));
+    }
   };
 
   const handleStartLanMatch = () => {
-    wsRef.current?.send(JSON.stringify({ type: 'room:start' }));
+    if (isNativeNearby) {
+      nearbyRef.current?.startMatch();
+    } else {
+      wsRef.current?.send(JSON.stringify({ type: 'room:start' }));
+    }
   };
 
   const handleLeaveRoom = () => {
-    wsRef.current?.close();
-    wsRef.current = null;
+    if (isNativeNearby) {
+      void nearbyRef.current?.stopAll();
+    } else {
+      wsRef.current?.close();
+      wsRef.current = null;
+    }
+    setIsDiscovering(false);
+    setIsConnecting(false);
+    setNearbyRooms([]);
     setLanState(null);
     setLanColor(null);
     setLanIsHost(false);
+    setLanError(null);
     setMode('solo');
     setScreen('title');
   };
@@ -495,7 +565,11 @@ export default function App() {
   const handleRestart = () => {
     if (mode === 'lan_room') {
       if (lanIsHost) {
-        wsRef.current?.send(JSON.stringify({ type: 'game:restart' }));
+        if (isNativeNearby) {
+          nearbyRef.current?.restartMatch();
+        } else {
+          wsRef.current?.send(JSON.stringify({ type: 'game:restart' }));
+        }
       }
       setShowPause(false);
     } else {
@@ -540,14 +614,6 @@ export default function App() {
                 className="p-2.5 rounded-full bg-[#1C122D]/90 border border-white/15 text-stone-200 hover:text-white transition-colors cursor-pointer"
               >
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowUnityModal(true)}
-                className="px-3 py-2 text-xs font-medium rounded-lg bg-[#1C122D]/90 border border-white/15 text-stone-200 hover:border-amber-400/60 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Code2 className="w-4 h-4 text-amber-400" />
-                <span>Unity C#</span>
               </button>
             </div>
           </div>
@@ -695,15 +761,6 @@ export default function App() {
                   className="w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer shadow"
                 >
                   {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowUnityModal(true)}
-                  aria-label="View Unity C# Source"
-                  title="Unity C# (NGO) Source"
-                  className="hidden sm:flex w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-amber-300 items-center justify-center transition-colors cursor-pointer shadow"
-                >
-                  <Code2 className="w-4 h-4" />
                 </button>
               </div>
 
@@ -999,27 +1056,32 @@ export default function App() {
         </div>
       )}
 
-      {/* MULTIPLAYER WI-FI ROOM LOBBY MODAL */}
+      {/* MULTIPLAYER WI-FI / NEARBY ROOM LOBBY MODAL */}
       {showLobby && (
         <LobbyModal
           roomState={lanState}
           yourColor={lanColor}
           isHost={lanIsHost}
           errorMsg={lanError}
-          serverHost={serverHost}
-          onChangeServerHost={handleChangeServerHost}
+          isNativeNearby={isNativeNearby}
+          nearbyRooms={nearbyRooms}
+          isDiscovering={isDiscovering}
+          isConnecting={isConnecting}
+          onStartDiscovery={handleStartDiscovery}
+          onStopDiscovery={handleStopDiscovery}
           onCreateRoom={handleCreateRoom}
+          onJoinNearbyRoom={handleJoinNearbyRoom}
           onJoinRoom={handleJoinRoom}
           onToggleBot={handleToggleBot}
           onStartMatch={handleStartLanMatch}
           onLeaveRoom={handleLeaveRoom}
-          onClose={() => setShowLobby(false)}
+          onClose={() => {
+            setShowLobby(false);
+            if (!lanState) {
+              handleStopDiscovery();
+            }
+          }}
         />
-      )}
-
-      {/* UNITY C# (NETCODE FOR GAMEOBJECTS) EXPORT MODAL */}
-      {showUnityModal && (
-        <UnityExportModal onClose={() => setShowUnityModal(false)} />
       )}
     </div>
   );

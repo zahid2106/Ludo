@@ -179,8 +179,8 @@ export function LudoViewport({
     let isContextLost = false;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.14;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2)
     );
@@ -255,11 +255,11 @@ export function LudoViewport({
     controls.addEventListener('start', handleControlsStart);
 
     // 3-Point Warm/Cool Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x2c221b, 0.72);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x4c3a6e, 1.15);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1d8, 1.85);
-    keyLight.position.set(10, 18, 9);
+    const keyLight = new THREE.DirectionalLight(0xfff9ee, 1.65);
+    keyLight.position.set(10, 20, 9);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;

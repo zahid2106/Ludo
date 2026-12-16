@@ -68,8 +68,8 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
 
   const cell = size / 15;
 
-  // Crisp ivory-white base surface
-  ctx.fillStyle = '#FCFBF7';
+  // Pure bright white base surface for crisp contrast
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, size, size);
 
   // Draw 4 corner Yards (6x6 cells each)
@@ -86,12 +86,12 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     const y = yr.r0 * cell;
     const w = cell * 6;
 
-    // Coloured yard frame
+    // Vivid coloured yard frame
     ctx.fillStyle = vis.hex;
     ctx.fillRect(x, y, w, w);
 
     // Crisp outer yard border
-    ctx.strokeStyle = '#3B3026';
+    ctx.strokeStyle = '#2B241E';
     ctx.lineWidth = 4;
     ctx.strokeRect(x + 2, y + 2, w - 4, w - 4);
 
@@ -106,7 +106,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.strokeStyle = vis.darkHex;
     ctx.stroke();
 
-    // 4 recessed coloured pawn sockets
+    // 4 vivid circular pawn sockets
     for (const slot of YARD_SLOT_COORDS[yr.color]) {
       const sx = (slot.col + 0.5) * cell;
       const sy = (slot.row + 0.5) * cell;
@@ -119,7 +119,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.34, 0, Math.PI * 2);
+      ctx.arc(sx, sy, cell * 0.32, 0, Math.PI * 2);
       ctx.fillStyle = vis.accentHex;
       ctx.fill();
     }
@@ -129,7 +129,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
   OUTER_TRACK_COORDS.forEach((coord, idx) => {
     const x = coord.col * cell;
     const y = coord.row * cell;
-    let fill = '#FCFBF7';
+    let fill = '#FFFFFF';
     let isStart = false;
     let startColor: PlayerColor | null = null;
 
@@ -150,12 +150,12 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     if (startColor) {
       fill = PLAYER_VISUALS[startColor].hex;
     } else if (STAR_TRACK_INDICES.has(idx)) {
-      fill = '#DDE5EE';
+      fill = '#E4EEF8';
     }
 
     ctx.fillStyle = fill;
     ctx.fillRect(x, y, cell, cell);
-    ctx.strokeStyle = '#52473B';
+    ctx.strokeStyle = '#332B24';
     ctx.lineWidth = 3;
     ctx.strokeRect(x, y, cell, cell);
 
@@ -178,8 +178,8 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
         y + cell * 0.5,
         cell * 0.36,
         cell * 0.16,
-        '#E2A92C',
-        '#6E4C0A'
+        '#FFB800',
+        '#7A5200'
       );
     }
   });
@@ -192,7 +192,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
       const y = coord.row * cell;
       ctx.fillStyle = vis.hex;
       ctx.fillRect(x, y, cell, cell);
-      ctx.strokeStyle = '#3B3026';
+      ctx.strokeStyle = '#2B241E';
       ctx.lineWidth = 3;
       ctx.strokeRect(x, y, cell, cell);
     });

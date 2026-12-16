@@ -31,7 +31,7 @@ jobs:
 
       - name: Create Capacitor Android project
         run: |
-          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save @capacitor/cli@7 @capacitor/android@7
           cat << 'EOF' > capacitor.config.json
           {
             "appId": "com.royalludo3d.app",
@@ -45,20 +45,57 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Configure AndroidManifest permissions and cleartext LAN support
+      - name: Install Nearby Connections native plugin, Gradle dependency, and permissions
         run: |
+          cp native-android/NearbyConnectionsPlugin.java android/app/src/main/java/com/royalludo3d/app/NearbyConnectionsPlugin.java
+          cp native-android/MainActivity.java android/app/src/main/java/com/royalludo3d/app/MainActivity.java
           node -e '
             const fs = require("fs");
-            const p = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(p, "utf8");
+
+            // 1. Add Google Play Services Nearby dependency to android/app/build.gradle
+            const gradlePath = "android/app/build.gradle";
+            let gradle = fs.readFileSync(gradlePath, "utf8");
+            if (!gradle.includes("play-services-nearby")) {
+              gradle = gradle.replace(
+                /dependencies\s*\{/,
+                "dependencies {\n    implementation \x27com.google.android.gms:play-services-nearby:19.5.1\x27"
+              );
+              fs.writeFileSync(gradlePath, gradle);
+            }
+
+            // 2. Configure AndroidManifest.xml with Nearby Connections permissions (Android 10-15)
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestPath, "utf8");
+            if (!xml.includes("xmlns:tools")) {
+              xml = xml.replace(
+                "<manifest",
+                "<manifest xmlns:tools=\"http://schemas.android.com/tools\""
+              );
+            }
             if (!xml.includes("usesCleartextTraffic")) {
               xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
             }
-            if (!xml.includes("ACCESS_WIFI_STATE")) {
-              xml = xml.replace(/<uses-permission\s+android:name="android\.permission\.INTERNET"\s*\/>/,
-                "<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n    <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />");
+            const permissionsBlock = [
+              "<uses-permission android:name=\"android.permission.INTERNET\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />",
+              "    <uses-permission android:name=\"android.permission.CHANGE_WIFI_STATE\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />",
+              "    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />",
+              "    <uses-permission android:name=\"android.permission.BLUETOOTH\" android:maxSdkVersion=\"30\" />",
+              "    <uses-permission android:name=\"android.permission.BLUETOOTH_ADMIN\" android:maxSdkVersion=\"30\" />",
+              "    <uses-permission android:name=\"android.permission.BLUETOOTH_SCAN\" tools:targetApi=\"31\" />",
+              "    <uses-permission android:name=\"android.permission.BLUETOOTH_ADVERTISE\" tools:targetApi=\"31\" />",
+              "    <uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\" tools:targetApi=\"31\" />",
+              "    <uses-permission android:name=\"android.permission.NEARBY_WIFI_DEVICES\" tools:targetApi=\"33\" />"
+            ].join("\n");
+            if (!xml.includes("NEARBY_WIFI_DEVICES")) {
+              xml = xml.replace(
+                /<uses-permission\s+android:name="android\.permission\.INTERNET"\s*\/>/,
+                permissionsBlock
+              );
             }
-            fs.writeFileSync(p, xml);
+            fs.writeFileSync(manifestPath, xml);
           '
 
       - name: Accept Android SDK licenses and build Debug APK

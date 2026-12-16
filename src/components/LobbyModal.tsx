@@ -1,16 +1,22 @@
-import { Bot, Play, RefreshCw, User, Wifi, X } from 'lucide-react';
+import { Bot, Play, Radio, RefreshCw, User, Wifi, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PLAYER_VISUALS } from '../game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor, RoomSummary } from '../game/types.ts';
+import { formatRoomName, type DiscoveredNearbyRoom } from '../network/nearbyBridge.ts';
 
 interface LobbyModalProps {
   roomState: LudoGameState | null;
   yourColor: PlayerColor | null;
   isHost: boolean;
   errorMsg: string | null;
-  serverHost: string;
-  onChangeServerHost: (host: string) => void;
+  isNativeNearby: boolean;
+  nearbyRooms: DiscoveredNearbyRoom[];
+  isDiscovering: boolean;
+  isConnecting: boolean;
+  onStartDiscovery: () => void;
+  onStopDiscovery: () => void;
   onCreateRoom: (playerName: string, playerCount: 2 | 3 | 4, fillWithBots: boolean) => void;
+  onJoinNearbyRoom: (endpointId: string, playerName: string) => void;
   onJoinRoom: (roomCode: string, playerName: string) => void;
   onToggleBot: (color: PlayerColor) => void;
   onStartMatch: () => void;
@@ -18,23 +24,19 @@ interface LobbyModalProps {
   onClose: () => void;
 }
 
-function getApiBase(serverHost: string): string {
-  const cleaned = serverHost
-    .trim()
-    .replace(/^https?:\/\//i, '')
-    .replace(/^wss?:\/\//i, '')
-    .replace(/\/+$/, '');
-  return cleaned ? `http://${cleaned}` : '';
-}
-
 export function LobbyModal({
   roomState,
   yourColor,
   isHost,
   errorMsg,
-  serverHost,
-  onChangeServerHost,
+  isNativeNearby,
+  nearbyRooms,
+  isDiscovering,
+  isConnecting,
+  onStartDiscovery,
+  onStopDiscovery,
   onCreateRoom,
+  onJoinNearbyRoom,
   onJoinRoom,
   onToggleBot,
   onStartMatch,
@@ -48,20 +50,12 @@ export function LobbyModal({
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4>(4);
   const [fillBots, setFillBots] = useState(false);
   const [joinCode, setJoinCode] = useState('');
-  const [lanUrls, setLanUrls] = useState<string[]>([]);
   const [activeRooms, setActiveRooms] = useState<RoomSummary[]>([]);
 
-  const fetchDiscovery = async (hostOverride?: string) => {
+  const fetchWebDiscovery = async () => {
+    if (isNativeNearby) return;
     try {
-      const base = getApiBase(hostOverride ?? serverHost);
-      const [netRes, roomsRes] = await Promise.all([
-        fetch(`${base}/api/network-info`),
-        fetch(`${base}/api/rooms`),
-      ]);
-      if (netRes.ok) {
-        const netData = (await netRes.json()) as { lanUrls: string[] };
-        setLanUrls(netData.lanUrls || []);
-      }
+      const roomsRes = await fetch('/api/rooms');
       if (roomsRes.ok) {
         const roomsData = (await roomsRes.json()) as { rooms: RoomSummary[] };
         setActiveRooms(roomsData.rooms || []);
@@ -72,14 +66,32 @@ export function LobbyModal({
   };
 
   useEffect(() => {
-    void fetchDiscovery();
+    if (!isNativeNearby) {
+      void fetchWebDiscovery();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [serverHost]);
+  }, [isNativeNearby]);
+
+  useEffect(() => {
+    if (!isNativeNearby || roomState) return;
+    if (tab === 'join') {
+      onStartDiscovery();
+    } else {
+      onStopDiscovery();
+    }
+  }, [isNativeNearby, tab, roomState, onStartDiscovery, onStopDiscovery]);
 
   const persistName = (val: string) => {
     setPlayerName(val);
     localStorage.setItem('ludo_player_name', val);
   };
+
+  const hostSeat = roomState
+    ? roomState.activeColors
+        .map((c) => roomState.seats[c])
+        .find((s) => s.isHost)
+    : undefined;
+  const activeRoomTitle = hostSeat ? formatRoomName(hostSeat.name) : 'Nearby Room';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
@@ -90,10 +102,12 @@ export function LobbyModal({
             <Wifi className="w-5 h-5 text-amber-400" />
             <div>
               <h2 className="font-display text-lg font-semibold text-stone-100">
-                Local Wi-Fi / Hotspot Room
+                {isNativeNearby ? 'Nearby Offline Multiplayer' : 'Wi-Fi Multiplayer Room'}
               </h2>
               <p className="text-xs text-stone-400">
-                Host-synced multiplayer · Reconnects keep your colour seat
+                {isNativeNearby
+                  ? 'No internet or router needed · Rejoin keeps your colour seat'
+                  : 'Host-synced multiplayer · Rejoin keeps your colour seat'}
               </p>
             </div>
           </div>
@@ -133,7 +147,9 @@ export function LobbyModal({
                   type="button"
                   onClick={() => {
                     setTab('join');
-                    void fetchDiscovery();
+                    if (!isNativeNearby) {
+                      void fetchWebDiscovery();
+                    }
                   }}
                   className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                     tab === 'join'
@@ -158,23 +174,14 @@ export function LobbyModal({
                   placeholder="Enter your name"
                   className="w-full px-3.5 py-2.5 text-sm bg-[#111317] border border-white/12 rounded-lg text-stone-100 focus:outline-none focus:border-amber-400"
                 />
-              </div>
-
-              {/* Optional Host Server IP:Port for Android APK / Cross-Origin LAN */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-stone-300">
-                  Host Server IP:Port (optional for Android APK)
-                </label>
-                <input
-                  type="text"
-                  value={serverHost}
-                  onChange={(e) => onChangeServerHost(e.target.value)}
-                  placeholder="Auto (browser) or e.g. 192.168.43.1:3000"
-                  className="w-full px-3.5 py-2 text-xs font-mono-num bg-[#111317] border border-white/12 rounded-lg text-stone-100 focus:outline-none focus:border-amber-400"
-                />
-                <p className="text-[11px] text-stone-400">
-                  Leave blank in a browser. On Android APK, enter the LAN server IP:Port, or play Solo / Pass & Play offline.
-                </p>
+                {tab === 'host' && (
+                  <p className="text-[11px] text-stone-400">
+                    Room will advertise as{' '}
+                    <span className="text-amber-300 font-medium">
+                      {formatRoomName(playerName.trim() || 'Host')}
+                    </span>
+                  </p>
+                )}
               </div>
 
               {tab === 'host' ? (
@@ -227,6 +234,63 @@ export function LobbyModal({
                     Create Wi-Fi Room
                   </button>
                 </div>
+              ) : isNativeNearby ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs text-stone-300">
+                    <span className="flex items-center gap-1.5">
+                      <Radio className="w-3.5 h-3.5 text-amber-400" />
+                      {isDiscovering ? 'Searching nearby rooms...' : 'Nearby Rooms'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onStartDiscovery}
+                      className="flex items-center gap-1 text-stone-300 hover:text-amber-300 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Refresh
+                    </button>
+                  </div>
+
+                  {nearbyRooms.length === 0 ? (
+                    <div className="px-4 py-5 rounded-lg bg-[#111317] border border-white/8 text-xs text-stone-400 text-center space-y-1">
+                      <p className="font-medium text-stone-300">
+                        {isDiscovering ? 'Scanning nearby phones...' : 'No nearby rooms found.'}
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Ask the host to tap Create Wi-Fi Room and keep Wi-Fi &amp; Bluetooth ON.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-48 overflow-y-auto modal-scroll">
+                      {nearbyRooms.map((r) => (
+                        <button
+                          key={r.endpointId}
+                          type="button"
+                          disabled={isConnecting}
+                          onClick={() =>
+                            onJoinNearbyRoom(
+                              r.endpointId,
+                              playerName.trim() || 'Player'
+                            )
+                          }
+                          className="w-full flex items-center justify-between px-3.5 py-3 rounded-lg bg-[#111317] border border-white/12 hover:border-amber-400/70 disabled:opacity-50 transition-colors cursor-pointer text-left"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-stone-100 truncate">
+                              {r.roomName}
+                            </div>
+                            <div className="text-xs text-stone-400 truncate">
+                              Host: {r.hostName}
+                            </div>
+                          </div>
+                          <span className="px-2.5 py-1 text-xs font-semibold bg-amber-500 text-stone-950 rounded-md shrink-0">
+                            {isConnecting ? 'Joining...' : 'Join'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="space-y-4">
                   <div className="space-y-1.5">
@@ -261,10 +325,10 @@ export function LobbyModal({
                   {/* Active Rooms on Local Server */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs text-stone-400">
-                      <span>Rooms on this Wi-Fi Host</span>
+                      <span>Rooms Available</span>
                       <button
                         type="button"
-                        onClick={() => void fetchDiscovery()}
+                        onClick={() => void fetchWebDiscovery()}
                         className="flex items-center gap-1 text-stone-300 hover:text-amber-300 cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
@@ -308,14 +372,16 @@ export function LobbyModal({
             /* Inside Room Lobby */
             <div className="space-y-4">
               <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-[#111317] border border-white/10">
-                <div>
-                  <div className="text-xs text-stone-400">Room Code</div>
-                  <div className="font-mono-num text-2xl font-bold tracking-widest text-amber-400">
-                    {roomState.roomCode}
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-stone-100 truncate">
+                    {activeRoomTitle}
+                  </div>
+                  <div className="font-mono-num text-base font-bold tracking-widest text-amber-400">
+                    Code {roomState.roomCode}
                   </div>
                 </div>
                 {yourColor && (
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <div className="text-xs text-stone-400">Your Colour Seat</div>
                     <div className="flex items-center justify-end gap-2 mt-0.5">
                       <span
@@ -329,15 +395,6 @@ export function LobbyModal({
                   </div>
                 )}
               </div>
-
-              {lanUrls.length > 0 && (
-                <div className="px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/8 text-xs text-stone-300">
-                  <span className="text-stone-400">Same Wi-Fi / Hotspot URL: </span>
-                  <span className="font-mono-num text-amber-300 select-all">
-                    {lanUrls[0]}
-                  </span>
-                </div>
-              )}
 
               {/* Seats */}
               <div className="space-y-2">
