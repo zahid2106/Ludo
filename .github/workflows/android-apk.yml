@@ -52,16 +52,31 @@ jobs:
           node -e '
             const fs = require("fs");
 
-            // 1. Add Google Play Services Nearby dependency to android/app/build.gradle
+            // 1. Ensure minSdkVersion >= 24 (required by play-services-nearby:19.5.1)
+            const varsPath = "android/variables.gradle";
+            if (fs.existsSync(varsPath)) {
+              let vars = fs.readFileSync(varsPath, "utf8");
+              vars = vars.replace(/minSdkVersion\s*=\s*(\d+)/, (_, v) => {
+                const n = Number(v);
+                return `minSdkVersion = ${Number.isFinite(n) && n >= 24 ? n : 24}`;
+              });
+              fs.writeFileSync(varsPath, vars);
+            }
+
+            // 2. Add Google Play Services Nearby dependency to android/app/build.gradle
             const gradlePath = "android/app/build.gradle";
             let gradle = fs.readFileSync(gradlePath, "utf8");
+            gradle = gradle.replace(/minSdkVersion\s+(\d+)/, (_, v) => {
+              const n = Number(v);
+              return `minSdkVersion ${Number.isFinite(n) && n >= 24 ? n : 24}`;
+            });
             if (!gradle.includes("play-services-nearby")) {
               gradle = gradle.replace(
                 /dependencies\s*\{/,
                 "dependencies {\n    implementation \x27com.google.android.gms:play-services-nearby:19.5.1\x27"
               );
-              fs.writeFileSync(gradlePath, gradle);
             }
+            fs.writeFileSync(gradlePath, gradle);
 
             // 2. Configure AndroidManifest.xml with Nearby Connections permissions (Android 10-15)
             const manifestPath = "android/app/src/main/AndroidManifest.xml";
