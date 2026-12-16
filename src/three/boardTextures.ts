@@ -57,7 +57,7 @@ function drawArrow(
 }
 
 /**
- * Generates a razor-sharp 2048x2048 inlaid Ludo board texture matching the exact 15x15 coordinate grid.
+ * Generates a crisp 1024x1024 classic Ludo board texture matching the exact 15x15 coordinate grid.
  */
 export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = 1024;
@@ -68,17 +68,9 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
 
   const cell = size / 15;
 
-  // Base warm ivory parchment surface
-  ctx.fillStyle = '#F5EFE2';
+  // Crisp ivory-white base surface
+  ctx.fillStyle = '#FCFBF7';
   ctx.fillRect(0, 0, size, size);
-
-  // Subtle linen grain
-  ctx.fillStyle = 'rgba(130, 105, 70, 0.025)';
-  for (let i = 0; i < 2400; i++) {
-    const x = (i * 73) % size;
-    const y = (i * 137) % size;
-    ctx.fillRect(x, y, 3, 2);
-  }
 
   // Draw 4 corner Yards (6x6 cells each)
   const yardRects: { color: PlayerColor; r0: number; c0: number }[] = [
@@ -98,37 +90,37 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.fillStyle = vis.hex;
     ctx.fillRect(x, y, w, w);
 
-    // Subtle inlaid inner border
-    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    // Crisp outer yard border
+    ctx.strokeStyle = '#3B3026';
     ctx.lineWidth = 4;
     ctx.strokeRect(x + 2, y + 2, w - 4, w - 4);
 
-    // Cream inner courtyard
+    // Pure white rounded inner courtyard
     const pad = cell * 0.72;
     const innerSize = w - pad * 2;
-    ctx.fillStyle = '#FBF7EE';
+    ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.roundRect(x + pad, y + pad, innerSize, innerSize, cell * 0.45);
+    ctx.roundRect(x + pad, y + pad, innerSize, innerSize, cell * 0.48);
     ctx.fill();
     ctx.lineWidth = 4;
     ctx.strokeStyle = vis.darkHex;
     ctx.stroke();
 
-    // 4 recessed pawn wells
+    // 4 recessed coloured pawn sockets
     for (const slot of YARD_SLOT_COORDS[yr.color]) {
       const sx = (slot.col + 0.5) * cell;
       const sy = (slot.row + 0.5) * cell;
       ctx.beginPath();
-      ctx.arc(sx, sy, cell * 0.48, 0, Math.PI * 2);
+      ctx.arc(sx, sy, cell * 0.5, 0, Math.PI * 2);
       ctx.fillStyle = vis.hex;
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.strokeStyle = vis.darkHex;
       ctx.stroke();
 
       ctx.beginPath();
       ctx.arc(sx, sy, cell * 0.34, 0, Math.PI * 2);
-      ctx.fillStyle = '#EFE6D5';
+      ctx.fillStyle = vis.accentHex;
       ctx.fill();
     }
   }
@@ -137,7 +129,7 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
   OUTER_TRACK_COORDS.forEach((coord, idx) => {
     const x = coord.col * cell;
     const y = coord.row * cell;
-    let fill = '#F7F2E7';
+    let fill = '#FCFBF7';
     let isStart = false;
     let startColor: PlayerColor | null = null;
 
@@ -158,13 +150,13 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     if (startColor) {
       fill = PLAYER_VISUALS[startColor].hex;
     } else if (STAR_TRACK_INDICES.has(idx)) {
-      fill = '#EAE1CE';
+      fill = '#DDE5EE';
     }
 
     ctx.fillStyle = fill;
     ctx.fillRect(x, y, cell, cell);
-    ctx.strokeStyle = '#B8AC96';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#52473B';
+    ctx.lineWidth = 3;
     ctx.strokeRect(x, y, cell, cell);
 
     if (isStart) {
@@ -178,16 +170,16 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
           : startColor === 'yellow'
           ? Math.PI
           : -Math.PI / 2;
-      drawArrow(ctx, cx, cy, cell * 0.65, angle, 'rgba(255,255,255,0.92)');
+      drawArrow(ctx, cx, cy, cell * 0.68, angle, '#FFFFFF');
     } else if (STAR_TRACK_INDICES.has(idx)) {
       drawStar(
         ctx,
         x + cell * 0.5,
         y + cell * 0.5,
-        cell * 0.34,
-        cell * 0.15,
-        '#D4A238',
-        '#7C5911'
+        cell * 0.36,
+        cell * 0.16,
+        '#E2A92C',
+        '#6E4C0A'
       );
     }
   });
@@ -200,9 +192,9 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
       const y = coord.row * cell;
       ctx.fillStyle = vis.hex;
       ctx.fillRect(x, y, cell, cell);
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(x + 1, y + 1, cell - 2, cell - 2);
+      ctx.strokeStyle = '#3B3026';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x, y, cell, cell);
     });
   });
 
@@ -229,23 +221,50 @@ export function createLudoBoardTexture(maxAnisotropy: number): THREE.CanvasTextu
     ctx.closePath();
     ctx.fillStyle = PLAYER_VISUALS[t.color].hex;
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#F7F2E7';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#FFFFFF';
     ctx.stroke();
   }
 
   // Center gold emblem disc
   ctx.beginPath();
-  ctx.arc(cx, cy, cell * 0.42, 0, Math.PI * 2);
-  ctx.fillStyle = '#F5E7C4';
+  ctx.arc(cx, cy, cell * 0.44, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFF6DF';
   ctx.fill();
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#B88928';
   ctx.stroke();
-  drawStar(ctx, cx, cy, cell * 0.28, cell * 0.12, '#C8962E', '#78560E');
+  drawStar(ctx, cx, cy, cell * 0.28, cell * 0.12, '#D49E2A', '#6E4C0A');
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates a subtle royal plum checkered tabletop texture inspired by classic mobile Ludo.
+ */
+export function createCheckeredBackdropTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const half = size / 2;
+  ctx.fillStyle = '#2C1B45';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#241539';
+  ctx.fillRect(0, 0, half, half);
+  ctx.fillRect(half, half, half, half);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18, 18);
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
   return tex;

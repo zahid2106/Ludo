@@ -1,12 +1,14 @@
 import {
+  Bot,
   ChevronDown,
   ChevronUp,
   Code2,
   Compass,
-  Dices,
+  Menu,
   Pause,
   RotateCcw,
   Trophy,
+  User,
   Users,
   Volume2,
   VolumeX,
@@ -48,6 +50,74 @@ function normalizeServerHost(raw: string): string {
     .replace(/^https?:\/\//i, '')
     .replace(/^wss?:\/\//i, '')
     .replace(/\/+$/, '');
+}
+
+const PIP_MAP: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [
+    [28, 28],
+    [72, 72],
+  ],
+  3: [
+    [28, 28],
+    [50, 50],
+    [72, 72],
+  ],
+  4: [
+    [28, 28],
+    [72, 28],
+    [28, 72],
+    [72, 72],
+  ],
+  5: [
+    [28, 28],
+    [72, 28],
+    [50, 50],
+    [28, 72],
+    [72, 72],
+  ],
+  6: [
+    [28, 24],
+    [72, 24],
+    [28, 50],
+    [72, 50],
+    [28, 76],
+    [72, 76],
+  ],
+};
+
+function DiceFaceGraphic({ value, size = 40 }: { value: number | null; size?: number }) {
+  const face = value && value >= 1 && value <= 6 ? value : 1;
+  const pips = PIP_MAP[face] ?? PIP_MAP[1];
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+      className="shrink-0 drop-shadow"
+    >
+      <rect
+        x="4"
+        y="4"
+        width="92"
+        height="92"
+        rx="20"
+        fill="#FAF6EC"
+        stroke="#CBBBA0"
+        strokeWidth="5"
+      />
+      {pips.map(([cx, cy], idx) => (
+        <circle
+          key={idx}
+          cx={cx}
+          cy={cy}
+          r={face === 1 ? 13 : 9.5}
+          fill={face === 1 ? '#D62828' : '#1E1B18'}
+        />
+      ))}
+    </svg>
+  );
 }
 
 export default function App() {
@@ -434,9 +504,15 @@ export default function App() {
   };
 
   const activeVis = PLAYER_VISUALS[turnColor];
+  const bottomColor = cameraTargetColor;
+  const bottomSeat = activeState.seats[bottomColor];
+  const bottomVis = PLAYER_VISUALS[bottomColor];
+  const bottomHomeCount = bottomSeat.pawns.filter((p) => p.progress === 56).length;
+  const opponentColors = activeState.activeColors.filter((c) => c !== bottomColor);
+  const canRollNow = canLocalInteract && activeState.phase === 'waiting_roll';
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#121417]">
+    <div className="relative w-screen h-screen overflow-hidden bg-[#241638]">
       {/* Isolated Full-Viewport 3D WebGL Canvas */}
       <LudoViewport
         gameState={activeState}
@@ -450,40 +526,40 @@ export default function App() {
 
       {/* TITLE SCREEN OVERLAY */}
       {screen === 'title' && (
-        <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between p-6 md:p-10 bg-gradient-to-r from-[#121417]/88 via-[#121417]/40 to-transparent">
+        <div className="absolute inset-0 z-20 pointer-events-none flex flex-col justify-between px-4 pb-5 hud-safe-top hud-safe-bottom md:p-10 bg-gradient-to-t md:bg-gradient-to-r from-[#1A0F2B]/90 via-[#1A0F2B]/45 to-transparent">
           {/* Top Bar minimal utility */}
-          <div className="flex items-center justify-between pointer-events-auto">
-            <div className="text-xs text-stone-400 tracking-wide">
-              3D Tabletop · Standard Ludo & Safe Squares
+          <div className="flex items-center justify-between gap-2 pointer-events-auto">
+            <div className="text-xs text-stone-300 tracking-wide truncate">
+              3D Tabletop · Standard Ludo
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-                className="p-2.5 rounded-lg bg-[#181B20]/90 border border-white/10 text-stone-300 hover:text-stone-100 transition-colors cursor-pointer"
+                className="p-2.5 rounded-full bg-[#1C122D]/90 border border-white/15 text-stone-200 hover:text-white transition-colors cursor-pointer"
               >
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => setShowUnityModal(true)}
-                className="px-3.5 py-2 text-xs font-medium rounded-lg bg-[#181B20]/90 border border-white/12 text-stone-200 hover:border-amber-400/60 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 py-2 text-xs font-medium rounded-lg bg-[#1C122D]/90 border border-white/15 text-stone-200 hover:border-amber-400/60 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Code2 className="w-4 h-4 text-amber-400" />
-                Unity C# (NGO) Source
+                <span>Unity C#</span>
               </button>
             </div>
           </div>
 
-          {/* Left Hero Lockup leaving 60%+ live 3D board visible */}
-          <div className="max-w-md space-y-6 pointer-events-auto my-auto">
+          {/* Left/Bottom Hero Lockup leaving live 3D board clearly visible */}
+          <div className="w-full max-w-md space-y-4 pointer-events-auto mt-auto md:my-auto">
             {/* Bespoke Inline SVG Crown & Dice Lockup */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-3.5">
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
                 <svg
-                  width="44"
-                  height="44"
+                  width="40"
+                  height="40"
                   viewBox="0 0 44 44"
                   fill="none"
                   xmlns="http://www.w3.org/2000/svg"
@@ -496,37 +572,37 @@ export default function App() {
                     width="38"
                     height="38"
                     rx="9"
-                    fill="#1C2026"
-                    stroke="#D4AF5A"
-                    strokeWidth="2"
+                    fill="#26173E"
+                    stroke="#E7BF5A"
+                    strokeWidth="2.5"
                   />
                   <path
                     d="M12 28L14 17L22 22L30 17L32 28H12Z"
-                    fill="#D4AF5A"
+                    fill="#E7BF5A"
                   />
-                  <circle cx="14" cy="14" r="2.2" fill="#D9383A" />
-                  <circle cx="22" cy="12" r="2.2" fill="#E5A91A" />
-                  <circle cx="30" cy="14" r="2.2" fill="#239B56" />
+                  <circle cx="14" cy="14" r="2.2" fill="#E53235" />
+                  <circle cx="22" cy="12" r="2.2" fill="#F2B21B" />
+                  <circle cx="30" cy="14" r="2.2" fill="#1FA349" />
                 </svg>
-                <h1 className="font-display text-4xl md:text-5xl font-bold tracking-tight text-[#F4F1EA]">
+                <h1 className="font-display text-3xl md:text-5xl font-bold tracking-tight text-[#FBF8F1]">
                   Royal Ludo 3D
                 </h1>
               </div>
-              <p className="text-sm text-stone-300 leading-relaxed">
-                Tactile walnut board, square-by-square hopping pawns, physical
-                3D dice, colour-locked cameras, and host-synced Wi-Fi rooms.
+              <p className="text-xs md:text-sm text-stone-300 leading-relaxed">
+                Classic 3D board, square-by-square hopping pawns, rolling 3D dice,
+                and local Wi-Fi / hotspot multiplayer.
               </p>
             </div>
 
             {/* Mode & Player Count Selectors */}
-            <div className="space-y-3 bg-[#181B20]/92 border border-white/10 rounded-xl p-4">
-              <div className="flex items-center gap-1 p-1 bg-[#111317] rounded-lg border border-white/8">
+            <div className="space-y-2.5 bg-[#1D132E]/94 border border-white/15 rounded-xl p-3.5 md:p-4 shadow-2xl">
+              <div className="flex items-center gap-1 p-1 bg-[#130C20] rounded-lg border border-white/10">
                 <button
                   type="button"
                   onClick={() => setMode('solo')}
                   className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     mode === 'solo'
-                      ? 'bg-white/12 text-stone-100'
+                      ? 'bg-white/14 text-white'
                       : 'text-stone-400 hover:text-stone-200'
                   }`}
                 >
@@ -537,7 +613,7 @@ export default function App() {
                   onClick={() => setMode('pass_and_play')}
                   className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     mode === 'pass_and_play'
-                      ? 'bg-white/12 text-stone-100'
+                      ? 'bg-white/14 text-white'
                       : 'text-stone-400 hover:text-stone-200'
                   }`}
                 >
@@ -546,7 +622,7 @@ export default function App() {
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-stone-400">Players</span>
+                <span className="text-xs text-stone-300">Players</span>
                 <div className="flex items-center gap-1.5">
                   {([2, 3, 4] as const).map((cnt) => (
                     <button
@@ -555,8 +631,8 @@ export default function App() {
                       onClick={() => setPlayerCount(cnt)}
                       className={`px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer tabular-nums ${
                         playerCount === cnt
-                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                          : 'bg-[#111317] border-white/10 text-stone-300 hover:border-white/25'
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                          : 'bg-[#130C20] border-white/12 text-stone-300 hover:border-white/25'
                       }`}
                     >
                       {cnt}P
@@ -581,7 +657,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setShowLobby(true)}
-                className="w-full py-2.5 text-xs font-medium bg-[#111317] hover:bg-white/8 text-stone-200 border border-white/12 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2.5 text-xs font-medium bg-[#130C20] hover:bg-white/10 text-stone-200 border border-white/12 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Wifi className="w-3.5 h-3.5 text-amber-400" />
                 Host or Join Wi-Fi / Hotspot Room
@@ -589,184 +665,237 @@ export default function App() {
             </div>
           </div>
 
-          {/* Single Flat Control-Hint Line */}
-          <div className="text-xs text-stone-400 pointer-events-none">
+          {/* Single Flat Control-Hint Line (desktop only to keep mobile spacious) */}
+          <div className="hidden md:block text-xs text-stone-400 pointer-events-none">
             Click Dice or Space to Roll · Click Highlighted Pawn to Hop · Drag to Orbit · H Hide Dock
           </div>
         </div>
       )}
 
-      {/* PLAYING HUD OVERLAY */}
+      {/* PLAYING HUD OVERLAY (Reference-Inspired Mobile Ludo Layout) */}
       {screen === 'playing' && (
-        <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 md:p-5">
-          {/* Top Row: Compact Turn Readout + Minimal Utility Icons */}
-          <div className="flex items-start justify-between gap-4">
-            {/* Top-Left Compact Turn & Score Cluster */}
-            <div className="pointer-events-auto bg-[#181B20]/92 border border-white/10 rounded-xl px-4 py-2.5 flex flex-col gap-2 max-w-[340px]">
-              <div className="flex items-center gap-2.5">
+        <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between px-3 md:px-5 hud-safe-top hud-safe-bottom">
+          {/* TOP ZONE: Circular Menu Controls + Match Status + Opponent Cards Above Board */}
+          <div className="space-y-2.5">
+            {/* Row 1: Top Controls & Status */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowPause(true)}
+                  aria-label="Pause or Menu"
+                  className="w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-100 hover:border-amber-400/70 flex items-center justify-center transition-colors cursor-pointer shadow"
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleMute}
+                  aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+                  className="w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer shadow"
+                >
+                  {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowUnityModal(true)}
+                  aria-label="View Unity C# Source"
+                  title="Unity C# (NGO) Source"
+                  className="hidden sm:flex w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-amber-300 items-center justify-center transition-colors cursor-pointer shadow"
+                >
+                  <Code2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Compact Status Banner */}
+              <div className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#1C122D]/92 border border-white/15 max-w-[70%] shadow">
                 <span
-                  className="w-3 h-3 rounded-full shrink-0"
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: activeVis.hex }}
                 />
-                <span className="font-display text-sm font-semibold text-stone-100 truncate">
-                  {activeState.seats[turnColor]?.name || activeVis.label}
-                </span>
-                <span className="text-stone-500">·</span>
-                <span className="text-xs text-stone-300 truncate">
+                <span className="text-xs font-medium text-stone-100 truncate">
                   {activeState.statusBanner}
                 </span>
-              </div>
-
-              <div className="flex items-center gap-3 text-xs text-stone-400 border-t border-white/8 pt-1.5">
-                {activeState.activeColors.map((c) => {
-                  const seat = activeState.seats[c];
-                  const homeCount = seat.pawns.filter((p) => p.progress === 56).length;
-                  const isTurn = c === turnColor;
-                  return (
-                    <div
-                      key={c}
-                      className={`flex items-center gap-1.5 tabular-nums ${
-                        isTurn ? 'text-stone-100 font-semibold' : 'text-stone-400'
-                      }`}
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full inline-block"
-                        style={{ backgroundColor: PLAYER_VISUALS[c].hex }}
-                      />
-                      <span>{homeCount}/4</span>
-                    </div>
-                  );
-                })}
                 {mode === 'lan_room' && (
-                  <>
-                    <span className="text-stone-600">·</span>
-                    <span className="font-mono-num text-amber-300">
-                      {activeState.roomCode}
-                    </span>
-                  </>
+                  <span className="font-mono-num text-[11px] font-semibold text-amber-300 shrink-0 pl-1 border-l border-white/15">
+                    {activeState.roomCode}
+                  </span>
                 )}
               </div>
-            </div>
 
-            {/* Top-Right Minimal Affordance Icons */}
-            <div className="pointer-events-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleToggleMute}
-                aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-                className="p-2.5 rounded-lg bg-[#181B20]/92 border border-white/10 text-stone-300 hover:text-stone-100 transition-colors cursor-pointer"
-              >
-                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowUnityModal(true)}
-                aria-label="View Unity C# Source"
-                title="Unity C# (NGO) Source"
-                className="p-2.5 rounded-lg bg-[#181B20]/92 border border-white/10 text-stone-300 hover:text-amber-300 transition-colors cursor-pointer"
-              >
-                <Code2 className="w-4 h-4" />
-              </button>
               <button
                 type="button"
                 onClick={() => setShowPause(true)}
-                aria-label="Pause or Menu"
-                className="p-2.5 rounded-lg bg-[#181B20]/92 border border-white/10 text-stone-300 hover:text-stone-100 transition-colors cursor-pointer"
+                aria-label="Pause"
+                className="hidden sm:flex pointer-events-auto w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white items-center justify-center transition-colors cursor-pointer shadow"
               >
                 <Pause className="w-4 h-4" />
               </button>
             </div>
+
+            {/* Row 2: Opponent Seat Cards Above Board */}
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {opponentColors.map((c) => {
+                const seat = activeState.seats[c];
+                const vis = PLAYER_VISUALS[c];
+                const homeCount = seat.pawns.filter((p) => p.progress === 56).length;
+                const isTurn = c === turnColor && activeState.phase !== 'finished';
+
+                return (
+                  <div
+                    key={c}
+                    className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-all min-w-0 shadow-md"
+                    style={{
+                      borderColor: isTurn ? vis.hex : 'rgba(255,255,255,0.14)',
+                      boxShadow: isTurn ? `0 0 12px ${vis.hex}55` : undefined,
+                    }}
+                  >
+                    <div
+                      className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-white"
+                      style={{ backgroundColor: vis.hex }}
+                    >
+                      {seat.control === 'bot' ? (
+                        <Bot className="w-4 h-4" />
+                      ) : (
+                        <User className="w-4 h-4" />
+                      )}
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-[11px] font-semibold text-stone-100 truncate max-w-[78px]">
+                        {seat.name}
+                      </div>
+                      <div className="text-[10px] text-stone-300 tabular-nums">
+                        {homeCount}/4 home
+                      </div>
+                    </div>
+                    {isTurn && activeState.currentDice && (
+                      <DiceFaceGraphic value={activeState.currentDice} size={24} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Collapsible Bottom Control Dock */}
-          <div className="flex flex-col items-center">
-            <div
-              className={`pointer-events-auto flex flex-col items-center transition-transform duration-200 ease-out ${
-                dockCollapsed ? 'translate-y-[calc(100%+12px)]' : 'translate-y-0'
-              }`}
-            >
-              {/* Collapse / Expand Tab */}
+          {/* BOTTOM ZONE: Player Card + Interactive Dice Box + Quick Controls Below Board */}
+          <div className="flex flex-col items-center gap-1.5">
+            {dockCollapsed && (
               <button
                 type="button"
-                onClick={() => setDockCollapsed((c) => !c)}
-                className={`px-3 py-1 text-[11px] font-medium text-stone-300 hover:text-stone-100 bg-[#181B20]/92 border border-b-0 border-white/10 rounded-t-lg flex items-center gap-1 cursor-pointer transition-transform ${
-                  dockCollapsed ? '-translate-y-10 border-b rounded-b-lg' : ''
-                }`}
+                onClick={() => setDockCollapsed(false)}
+                className="pointer-events-auto px-3.5 py-1.5 text-xs font-medium text-stone-200 bg-[#1C122D]/92 border border-white/15 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg"
               >
-                {dockCollapsed ? (
-                  <>
-                    <ChevronUp className="w-3.5 h-3.5" />
-                    Show Controls
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="w-3.5 h-3.5" />
-                    Hide Controls
-                  </>
-                )}
+                <ChevronUp className="w-3.5 h-3.5" />
+                Show Controls
               </button>
+            )}
 
-              {/* Main Compact Bottom Dock */}
-              <div className="bg-[#181B20]/94 border border-white/12 rounded-xl px-4 py-2.5 flex items-center gap-3 shadow-xl">
-                {/* Roll Dice Primary Button */}
+            {!dockCollapsed && (
+              <div className="pointer-events-auto w-full max-w-lg bg-[#1C122D]/95 border border-white/15 rounded-2xl p-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5 shadow-2xl">
+                {/* Bottom Player Seat Card (Matches Reference Bottom-Left Card) */}
+                <div
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border-2 min-w-0 shrink"
+                  style={{
+                    backgroundColor: '#130C20',
+                    borderColor:
+                      bottomColor === turnColor ? bottomVis.hex : 'rgba(255,255,255,0.16)',
+                  }}
+                >
+                  <div
+                    className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-white font-display font-bold text-sm"
+                    style={{ backgroundColor: bottomVis.hex }}
+                  >
+                    {bottomSeat.control === 'bot' ? (
+                      <Bot className="w-5 h-5" />
+                    ) : (
+                      <User className="w-5 h-5" />
+                    )}
+                  </div>
+                  <div className="min-w-0 leading-tight">
+                    <div className="text-xs font-semibold text-white truncate max-w-[82px]">
+                      {bottomSeat.name}
+                    </div>
+                    <div className="text-[11px] text-stone-300 tabular-nums">
+                      {bottomHomeCount}/4 · {bottomVis.label}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Tactile Dice Box + Primary Roll Button */}
                 <button
                   type="button"
                   onClick={handleRollDice}
-                  disabled={!canLocalInteract || activeState.phase !== 'waiting_roll'}
-                  className="px-4 py-2 text-sm font-semibold rounded-lg transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-default text-stone-950"
-                  style={{
-                    backgroundColor:
-                      canLocalInteract && activeState.phase === 'waiting_roll'
-                        ? '#F59E0B'
-                        : '#3B3F46',
-                    color:
-                      canLocalInteract && activeState.phase === 'waiting_roll'
-                        ? '#111317'
-                        : '#D6D3CD',
-                  }}
+                  disabled={!canRollNow}
+                  className={`flex items-center gap-2.5 px-3 py-1.5 rounded-xl border-2 transition-all shrink-0 ${
+                    canRollNow
+                      ? 'bg-amber-500 hover:bg-amber-400 border-amber-200 text-stone-950 cursor-pointer shadow-lg'
+                      : 'bg-[#130C20] border-white/12 text-stone-200 cursor-default'
+                  }`}
                 >
-                  <Dices className="w-4 h-4" />
-                  {activeState.phase === 'selecting_move' && activeState.currentDice
-                    ? `Rolled ${activeState.currentDice}`
-                    : activeState.phase === 'waiting_roll' && canLocalInteract
-                    ? 'Roll Dice'
-                    : activeState.currentDice
-                    ? `Dice ${activeState.currentDice}`
-                    : 'Waiting'}
+                  <DiceFaceGraphic
+                    value={activeState.currentDice ?? activeState.lastMove?.diceValue ?? 1}
+                    size={36}
+                  />
+                  <div className="text-left leading-tight pr-0.5">
+                    <div className="text-xs font-bold whitespace-nowrap">
+                      {canRollNow
+                        ? 'ROLL'
+                        : activeState.phase === 'selecting_move' && canLocalInteract
+                        ? 'TAP PAWN'
+                        : activeState.currentDice
+                        ? `ROLLED ${activeState.currentDice}`
+                        : 'WAIT'}
+                    </div>
+                    <div
+                      className={`text-[10px] whitespace-nowrap ${
+                        canRollNow ? 'text-stone-900 font-medium' : 'text-stone-400'
+                      }`}
+                    >
+                      {canRollNow
+                        ? 'Tap to roll'
+                        : activeState.phase === 'selecting_move' && canLocalInteract
+                        ? 'Pick glowing'
+                        : `${activeVis.label}'s turn`}
+                    </div>
+                  </div>
                 </button>
 
-                {/* My Colour Camera Reset */}
-                <button
-                  type="button"
-                  onClick={() => setCameraResetNonce((n) => n + 1)}
-                  className="px-3 py-2 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5 text-amber-400" />
-                  Face {PLAYER_VISUALS[cameraTargetColor].label}
-                </button>
-
-                {/* LAN / Mode Quick Info */}
-                {mode === 'lan_room' ? (
+                {/* Right Utility Stack: Face Colour + Wi-Fi + Collapse */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCameraResetNonce((n) => n + 1)}
+                    aria-label={`Face ${bottomVis.label}`}
+                    title={`Face ${bottomVis.label}`}
+                    className="w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
+                  >
+                    <Compass className="w-4 h-4 text-amber-400" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setShowLobby(true)}
-                    className="px-3 py-2 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    aria-label="Wi-Fi Room"
+                    title={mode === 'lan_room' ? `Room ${activeState.roomCode}` : 'Wi-Fi Room'}
+                    className="w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
                   >
-                    <Users className="w-3.5 h-3.5 text-amber-400" />
-                    Room {activeState.roomCode}
+                    {mode === 'lan_room' ? (
+                      <Users className="w-4 h-4 text-amber-400" />
+                    ) : (
+                      <Wifi className="w-4 h-4 text-amber-400" />
+                    )}
                   </button>
-                ) : (
                   <button
                     type="button"
-                    onClick={() => setShowLobby(true)}
-                    className="px-3 py-2 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    onClick={() => setDockCollapsed(true)}
+                    aria-label="Hide Controls"
+                    title="Hide Controls"
+                    className="hidden sm:flex w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-300 items-center justify-center transition-colors cursor-pointer"
                   >
-                    <Wifi className="w-3.5 h-3.5 text-amber-400" />
-                    Wi-Fi Room
+                    <ChevronDown className="w-4 h-4" />
                   </button>
-                )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}

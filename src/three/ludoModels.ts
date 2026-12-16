@@ -7,6 +7,7 @@ import {
 } from '../game/ludoEngine.ts';
 import type { PlayerColor } from '../game/types.ts';
 import {
+  createCheckeredBackdropTexture,
   createDiceFaceTexture,
   createLudoBoardTexture,
   createWalnutWoodTexture,
@@ -41,17 +42,19 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
 
   const boardTex = createLudoBoardTexture(maxAnisotropy);
   const woodTex = createWalnutWoodTexture(maxAnisotropy);
-  disposables.push(boardTex, woodTex);
+  const backdropTex = createCheckeredBackdropTexture(maxAnisotropy);
+  disposables.push(boardTex, woodTex, backdropTex);
 
-  // 1. Studio tabletop pedestal below the board
-  const tableGeo = new THREE.CylinderGeometry(16, 17, 0.8, 64);
+  // 1. Wide checkered royal plum studio tabletop beneath the board
+  const tableGeo = new THREE.PlaneGeometry(140, 140);
   const tableMat = new THREE.MeshStandardMaterial({
-    color: 0x1b1e24,
-    roughness: 0.85,
-    metalness: 0.08,
+    map: backdropTex,
+    roughness: 0.92,
+    metalness: 0.04,
   });
   const tableMesh = new THREE.Mesh(tableGeo, tableMat);
-  tableMesh.position.y = -0.82;
+  tableMesh.rotation.x = -Math.PI / 2;
+  tableMesh.position.y = -0.45;
   tableMesh.receiveShadow = true;
   group.add(tableMesh);
   disposables.push(tableGeo, tableMat);
@@ -62,29 +65,29 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
   contactCanvas.height = 256;
   const cCtx = contactCanvas.getContext('2d')!;
   const radGrad = cCtx.createRadialGradient(128, 128, 40, 128, 128, 126);
-  radGrad.addColorStop(0, 'rgba(0,0,0,0.58)');
-  radGrad.addColorStop(0.75, 'rgba(0,0,0,0.3)');
+  radGrad.addColorStop(0, 'rgba(0,0,0,0.62)');
+  radGrad.addColorStop(0.75, 'rgba(0,0,0,0.32)');
   radGrad.addColorStop(1, 'rgba(0,0,0,0)');
   cCtx.fillStyle = radGrad;
   cCtx.fillRect(0, 0, 256, 256);
   const contactTex = new THREE.CanvasTexture(contactCanvas);
-  const contactGeo = new THREE.PlaneGeometry(19.6, 19.6);
+  const contactGeo = new THREE.PlaneGeometry(19.8, 19.8);
   const contactMat = new THREE.MeshBasicMaterial({
     map: contactTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.75,
+    opacity: 0.78,
   });
   const contactMesh = new THREE.Mesh(contactGeo, contactMat);
   contactMesh.rotation.x = -Math.PI / 2;
-  contactMesh.position.y = -0.41;
+  contactMesh.position.y = -0.42;
   group.add(contactMesh);
   disposables.push(contactTex, contactGeo, contactMat);
 
-  // 3. Beveled Walnut Outer Frame (ExtrudeGeometry)
+  // 3. Beveled Walnut Outer Frame with hollow 15x15 cutout so board markings are 100% exposed
   const frameShape = new THREE.Shape();
-  const fw = 8.45;
-  const r = 0.65;
+  const fw = 8.22;
+  const r = 0.62;
   frameShape.moveTo(-fw + r, -fw);
   frameShape.lineTo(fw - r, -fw);
   frameShape.quadraticCurveTo(fw, -fw, fw, -fw + r);
@@ -95,62 +98,73 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
   frameShape.lineTo(-fw, -fw + r);
   frameShape.quadraticCurveTo(-fw, -fw, -fw + r, -fw);
 
+  const holeHalf = 7.51;
+  const innerHole = new THREE.Path();
+  innerHole.moveTo(-holeHalf, -holeHalf);
+  innerHole.lineTo(-holeHalf, holeHalf);
+  innerHole.lineTo(holeHalf, holeHalf);
+  innerHole.lineTo(holeHalf, -holeHalf);
+  innerHole.closePath();
+  frameShape.holes.push(innerHole);
+
   const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
-    depth: 0.34,
+    depth: 0.28,
     bevelEnabled: true,
-    bevelThickness: 0.08,
-    bevelSize: 0.08,
-    bevelSegments: 3,
+    bevelThickness: 0.05,
+    bevelSize: 0.05,
+    bevelSegments: 2,
   });
   frameGeo.rotateX(-Math.PI / 2);
   const woodMat = new THREE.MeshStandardMaterial({
     map: woodTex,
-    roughness: 0.48,
-    metalness: 0.05,
+    color: 0x6f4627,
+    roughness: 0.45,
+    metalness: 0.06,
   });
   const frameMesh = new THREE.Mesh(frameGeo, woodMat);
-  frameMesh.position.y = -0.39;
+  // Local Y spans -0.05 .. +0.33 -> top of outer rim sits cleanly at y = +0.02
+  frameMesh.position.y = -0.31;
   frameMesh.castShadow = true;
   frameMesh.receiveShadow = true;
   group.add(frameMesh);
   disposables.push(frameGeo, woodMat);
 
-  // 4. Brushed Brass Corner Brackets & Trim
+  // 4. Brushed Brass Corner Brackets & Trim (positioned cleanly outside the 15x15 board)
   const brassMat = new THREE.MeshStandardMaterial({
-    color: 0xd4af5a,
-    metalness: 0.88,
+    color: 0xe3be62,
+    metalness: 0.86,
     roughness: 0.22,
   });
-  const bracketGeo = new THREE.BoxGeometry(1.4, 0.14, 0.24);
+  const bracketGeo = new THREE.BoxGeometry(1.35, 0.1, 0.22);
   const cornerOffsets = [
-    [-7.75, -8.35, 0],
-    [7.75, -8.35, 0],
-    [-7.75, 8.35, 0],
-    [7.75, 8.35, 0],
-    [-8.35, -7.75, Math.PI / 2],
-    [8.35, -7.75, Math.PI / 2],
-    [-8.35, 7.75, Math.PI / 2],
-    [8.35, 7.75, Math.PI / 2],
+    [-7.55, -8.12, 0],
+    [7.55, -8.12, 0],
+    [-7.55, 8.12, 0],
+    [7.55, 8.12, 0],
+    [-8.12, -7.55, Math.PI / 2],
+    [8.12, -7.55, Math.PI / 2],
+    [-8.12, 7.55, Math.PI / 2],
+    [8.12, 7.55, Math.PI / 2],
   ];
   for (const [bx, bz, rotY] of cornerOffsets) {
     const bMesh = new THREE.Mesh(bracketGeo, brassMat);
-    bMesh.position.set(bx, -0.02, bz);
+    bMesh.position.set(bx, 0.01, bz);
     bMesh.rotation.y = rotY;
     bMesh.castShadow = true;
     group.add(bMesh);
   }
   disposables.push(bracketGeo, brassMat);
 
-  // 5. Main 15x15 Inlaid Ludo Surface Slab (top sits cleanly at y = 0.0)
-  const boardGeo = new THREE.BoxGeometry(15, 0.14, 15);
+  // 5. Main 15x15 Inlaid Ludo Surface Slab (top sits cleanly uncovered at y = 0.0)
+  const boardGeo = new THREE.BoxGeometry(15.02, 0.26, 15.02);
   const boardSideMat = new THREE.MeshStandardMaterial({
     color: 0x2c1b10,
     roughness: 0.55,
   });
   const boardTopMat = new THREE.MeshStandardMaterial({
     map: boardTex,
-    roughness: 0.34,
-    metalness: 0.04,
+    roughness: 0.42,
+    metalness: 0.02,
   });
   const boardMesh = new THREE.Mesh(boardGeo, [
     boardSideMat,
@@ -160,7 +174,7 @@ export function createBoardAssembly(maxAnisotropy: number): DisposableAssetGroup
     boardSideMat,
     boardSideMat,
   ]);
-  boardMesh.position.y = -0.07; // top face at exactly y = 0
+  boardMesh.position.y = -0.13; // top face at exactly y = 0.00
   boardMesh.receiveShadow = true;
   group.add(boardMesh);
   disposables.push(boardGeo, boardSideMat, boardTopMat);

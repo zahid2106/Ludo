@@ -82,6 +82,20 @@ function shortestAngleDelta(from: number, to: number): number {
   return diff;
 }
 
+function computeFitDistance(aspect: number, fovDeg: number, isTitle: boolean): number {
+  const safeAspect = Math.max(0.32, aspect);
+  const vFov = THREE.MathUtils.degToRad(fovDeg);
+  const tanHalfV = Math.tan(vFov / 2);
+  const tanHalfH = tanHalfV * safeAspect;
+  // Board outer walnut frame width is ~16.6; include slight breathing margin
+  const boardHalfSpan = isTitle ? 9.4 : 8.8;
+  const horizontalFill = safeAspect < 1 ? 0.93 : 0.78;
+  const verticalFill = safeAspect < 1 ? 0.62 : 0.78;
+  const distW = boardHalfSpan / (tanHalfH * horizontalFill);
+  const distH = boardHalfSpan / (tanHalfV * verticalFill);
+  return Math.max(distW, distH, 23.5);
+}
+
 export function LudoViewport({
   gameState,
   cameraTargetColor,
@@ -197,8 +211,8 @@ export function LudoViewport({
     );
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x121417);
-    scene.fog = new THREE.FogExp2(0x121417, 0.017);
+    scene.background = new THREE.Color(0x221436);
+    scene.fog = new THREE.FogExp2(0x221436, 0.006);
 
     let envTarget: THREE.WebGLRenderTarget | null = null;
     try {
@@ -212,29 +226,27 @@ export function LudoViewport({
       // Fallback gracefully to direct scene lighting if PMREM fails
     }
 
-    const camera = new THREE.PerspectiveCamera(
-      42,
-      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
-      0.5,
-      120
-    );
+    const initAspect =
+      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight);
+    const camera = new THREE.PerspectiveCamera(38, initAspect, 0.5, 160);
     const initAz = PLAYER_VISUALS[targetColorRef.current].cameraAzimuth;
-    const initRadius = 17.8;
+    const initRadius = computeFitDistance(initAspect, 38, titleScreenRef.current);
+    const initPhi = 0.34;
     camera.position.set(
-      Math.cos(initAz) * initRadius,
-      14.2,
-      Math.sin(initAz) * initRadius
+      Math.cos(initAz) * Math.sin(initPhi) * initRadius,
+      Math.cos(initPhi) * initRadius,
+      Math.sin(initAz) * Math.sin(initPhi) * initRadius
     );
     camera.lookAt(0, 0, 0);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.08;
     controls.enablePan = false;
-    controls.minDistance = 11.5;
-    controls.maxDistance = 28;
-    controls.minPolarAngle = 0.25;
-    controls.maxPolarAngle = Math.PI * 0.44;
+    controls.minDistance = 13;
+    controls.maxDistance = Math.max(95, initRadius * 1.5);
+    controls.minPolarAngle = 0.12;
+    controls.maxPolarAngle = Math.PI * 0.42;
     controls.target.set(0, 0, 0);
 
     const handleControlsStart = () => {
@@ -419,6 +431,9 @@ export function LudoViewport({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      const fit = computeFitDistance(camera.aspect, camera.fov, titleScreenRef.current);
+      controls.maxDistance = Math.max(95, fit * 1.5);
+      cameraSnapActiveRef.current = true;
     };
     window.addEventListener('resize', onResize);
 
@@ -564,12 +579,13 @@ export function LudoViewport({
 
       // Update Camera Rig
       if (titleScreenRef.current) {
-        const orbitAngle = elapsedTime * 0.16;
-        const radius = 19.5;
+        const orbitAngle = elapsedTime * 0.14;
+        const radius = computeFitDistance(camera.aspect, camera.fov, true);
+        const phi = 0.42;
         camera.position.set(
-          Math.cos(orbitAngle) * radius,
-          12.8 + Math.sin(elapsedTime * 0.35) * 0.6,
-          Math.sin(orbitAngle) * radius
+          Math.cos(orbitAngle) * Math.sin(phi) * radius,
+          Math.cos(phi) * radius + Math.sin(elapsedTime * 0.35) * 0.4,
+          Math.sin(orbitAngle) * Math.sin(phi) * radius
         );
         camera.lookAt(0, 0, 0);
       } else {
@@ -582,8 +598,8 @@ export function LudoViewport({
           // Convert our XZ azimuth (x = cos(az), z = sin(az)) into Spherical.theta:
           const desiredTheta = Math.PI / 2 - targetAz;
           const thetaDelta = shortestAngleDelta(_spherical.theta, desiredTheta);
-          const desiredPhi = 0.84; // ~48 deg elevated board angle
-          const desiredRadius = 17.6;
+          const desiredPhi = 0.34; // ~19.5 deg crisp tabletop angle showing 3D pawns & full markings
+          const desiredRadius = computeFitDistance(camera.aspect, camera.fov, false);
 
           _spherical.theta += thetaDelta * (1 - Math.exp(-5.5 * dt));
           _spherical.phi = THREE.MathUtils.damp(_spherical.phi, desiredPhi, 5.5, dt);
@@ -864,12 +880,12 @@ export function LudoViewport({
     <div className="relative w-full h-full">
       <div ref={mountRef} className="w-full h-full" />
       {contextLost && (
-        <div className="absolute inset-0 flex items-center justify-center bg-[#121417]/95 text-[#f4f1ea]">
+        <div className="absolute inset-0 flex items-center justify-center bg-[#241638]/95 text-[#f4f1ea]">
           <div className="text-center space-y-2 px-6">
             <p className="font-display text-xl font-semibold">
               3D Graphics Context Paused
             </p>
-            <p className="text-sm text-stone-400">
+            <p className="text-sm text-stone-300">
               Restoring WebGL tabletop rendering...
             </p>
           </div>
