@@ -21,6 +21,8 @@ interface LobbyModalProps {
   onToggleBot: (color: PlayerColor) => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
+  onOpenAndroidSettings?: (target: 'wifi' | 'bluetooth' | 'location' | 'app') => void;
+  onClearError?: () => void;
   onClose: () => void;
 }
 
@@ -41,6 +43,8 @@ export function LobbyModal({
   onToggleBot,
   onStartMatch,
   onLeaveRoom,
+  onOpenAndroidSettings,
+  onClearError,
   onClose,
 }: LobbyModalProps) {
   const [tab, setTab] = useState<'host' | 'join'>('host');
@@ -123,8 +127,40 @@ export function LobbyModal({
 
         <div className="p-5 space-y-5">
           {errorMsg && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-red-500/15 border border-red-500/35 text-xs text-red-200">
-              {errorMsg}
+            <div className="px-3.5 py-2.5 rounded-lg bg-red-500/15 border border-red-500/35 text-xs text-red-200 space-y-2">
+              <p>{errorMsg}</p>
+              {isNativeNearby && onOpenAndroidSettings && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenAndroidSettings('bluetooth')}
+                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                  >
+                    Turn On Bluetooth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAndroidSettings('wifi')}
+                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                  >
+                    Wi-Fi Panel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAndroidSettings('location')}
+                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                  >
+                    Location
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenAndroidSettings('app')}
+                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                  >
+                    Permissions
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -134,7 +170,10 @@ export function LobbyModal({
               <div className="flex items-center gap-1 p-1 bg-[#111317] rounded-lg border border-white/8">
                 <button
                   type="button"
-                  onClick={() => setTab('host')}
+                  onClick={() => {
+                    onClearError?.();
+                    setTab('host');
+                  }}
                   className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                     tab === 'host'
                       ? 'bg-white/12 text-stone-100'
@@ -146,6 +185,7 @@ export function LobbyModal({
                 <button
                   type="button"
                   onClick={() => {
+                    onClearError?.();
                     setTab('join');
                     if (!isNativeNearby) {
                       void fetchWebDiscovery();

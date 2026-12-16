@@ -115,6 +115,34 @@ jobs:
             }
             fs.writeFileSync(manifestPath, xml);
           '
+          python3 -m venv /tmp/pil-venv
+          /tmp/pil-venv/bin/pip install --quiet pillow
+          /tmp/pil-venv/bin/python - << 'PYEOF'
+          import os
+          from PIL import Image
+
+          src = Image.open("public/royal-ludo-logo.jpg").convert("RGBA")
+          densities = {
+              "mdpi": 48,
+              "hdpi": 72,
+              "xhdpi": 96,
+              "xxhdpi": 144,
+              "xxxhdpi": 192,
+          }
+          res_dir = "android/app/src/main/res"
+          for density, size in densities.items():
+              out_dir = os.path.join(res_dir, f"mipmap-{density}")
+              os.makedirs(out_dir, exist_ok=True)
+              resized = src.resize((size, size), Image.Resampling.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"))
+              resized.save(os.path.join(out_dir, "ic_launcher_round.png"))
+              fg_size = int(round(size * 2.25))
+              fg_canvas = Image.new("RGBA", (fg_size, fg_size), (36, 22, 56, 255))
+              inner = int(round(fg_size * 0.68))
+              offset = (fg_size - inner) // 2
+              fg_canvas.paste(src.resize((inner, inner), Image.Resampling.LANCZOS), (offset, offset))
+              fg_canvas.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+          PYEOF
 
       - name: Accept Android SDK licenses and build Debug APK
         working-directory: ./android

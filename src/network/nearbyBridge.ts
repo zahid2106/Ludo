@@ -31,6 +31,7 @@ export interface NearbyConnectionsNative {
   sendPayload(options: { endpointId: string; data: string }): Promise<void>;
   sendPayloadToAll(options: { data: string }): Promise<void>;
   stopAll(): Promise<void>;
+  openSettingsPanel(options: { target: 'wifi' | 'bluetooth' | 'location' | 'app' }): Promise<void>;
   addListener(
     eventName: 'endpointFound',
     listenerFunc: (info: { endpointId: string; endpointName: string; serviceId: string }) => void
@@ -212,6 +213,15 @@ export class NearbyMultiplayerManager {
     return fallback;
   }
 
+  async openSettings(target: 'wifi' | 'bluetooth' | 'location' | 'app'): Promise<void> {
+    if (!isAndroidNearbyAvailable()) return;
+    try {
+      await NearbyConnections.openSettingsPanel({ target });
+    } catch {
+      // ignore
+    }
+  }
+
   async ensurePermissions(): Promise<boolean> {
     if (!isAndroidNearbyAvailable()) return false;
     const res = await NearbyConnections.checkAndRequestPermissions();
@@ -368,7 +378,7 @@ export class NearbyMultiplayerManager {
         this.hostState = applyDiceRoll(this.hostState).nextState;
         this.broadcastHostState();
         this.scheduleHostBotIfNeeded();
-      }, 950);
+      }, 1150);
     } else if (this.hostState.phase === 'selecting_move') {
       this.botTimer = setTimeout(() => {
         if (!this.hostState || this.hostState.phase !== 'selecting_move') return;
@@ -379,7 +389,7 @@ export class NearbyMultiplayerManager {
           this.broadcastHostState();
           this.scheduleHostBotIfNeeded();
         }
-      }, 1100);
+      }, 1550);
     }
   }
 

@@ -21,7 +21,10 @@ export interface DisposableAssetGroup {
 export interface PawnMeshHandle {
   group: THREE.Group;
   bodyGroup: THREE.Group;
+  bodyMat: THREE.MeshPhysicalMaterial;
   haloMesh: THREE.Mesh;
+  haloDiscMesh: THREE.Mesh;
+  pointerMesh: THREE.Mesh;
   hitMesh: THREE.Mesh;
   color: PlayerColor;
   pawnId: number;
@@ -338,12 +341,12 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   bodyGroup.add(finialMesh);
   disposables.push(diademGeo, finialGeo);
 
-  // 6. Bold Selectable Golden Halo Ring on Floor
-  const haloGeo = new THREE.RingGeometry(0.38, 0.51, 36);
+  // 6. Bold Selectable Golden Halo Ring + Floor Spotlight Disc
+  const haloGeo = new THREE.RingGeometry(0.42, 0.62, 36);
   const haloMat = new THREE.MeshBasicMaterial({
-    color: 0xffe46b,
+    color: 0xffe866,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.98,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -351,16 +354,41 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   });
   const haloMesh = new THREE.Mesh(haloGeo, haloMat);
   haloMesh.rotation.x = -Math.PI / 2;
-  haloMesh.position.y = 0.03;
+  haloMesh.position.y = 0.032;
   haloMesh.visible = false;
   group.add(haloMesh);
-  disposables.push(haloGeo, haloMat);
 
-  // 7. Invisible simplified raycast hit cylinder (generous tap target for mobile)
-  const hitGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.24, 12);
+  const discGeo = new THREE.CircleGeometry(0.46, 32);
+  const discMat = new THREE.MeshBasicMaterial({
+    color: 0xffe866,
+    transparent: true,
+    opacity: 0.36,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const haloDiscMesh = new THREE.Mesh(discGeo, discMat);
+  haloDiscMesh.rotation.x = -Math.PI / 2;
+  haloDiscMesh.position.y = 0.028;
+  haloDiscMesh.visible = false;
+  group.add(haloDiscMesh);
+
+  // 7. Floating Overhead Selection Pointer Arrow (unmistakable movable pawn marker)
+  const pointerGeo = new THREE.ConeGeometry(0.18, 0.34, 4);
+  const pointerMat = new THREE.MeshBasicMaterial({
+    color: 0xffe95a,
+  });
+  const pointerMesh = new THREE.Mesh(pointerGeo, pointerMat);
+  pointerMesh.rotation.x = Math.PI; // point straight down at the chess piece
+  pointerMesh.position.y = 1.56;
+  pointerMesh.visible = false;
+  group.add(pointerMesh);
+  disposables.push(haloGeo, haloMat, discGeo, discMat, pointerGeo, pointerMat);
+
+  // 8. Invisible simplified raycast hit cylinder (generous tap target for mobile)
+  const hitGeo = new THREE.CylinderGeometry(0.46, 0.46, 1.45, 12);
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const hitMesh = new THREE.Mesh(hitGeo, hitMat);
-  hitMesh.position.y = 0.62;
+  hitMesh.position.y = 0.72;
   hitMesh.layers.set(1);
   hitMesh.userData = { kind: 'pawn', color, pawnId };
   group.add(hitMesh);
@@ -369,7 +397,10 @@ export function createPawnAssembly(color: PlayerColor, pawnId: number): PawnMesh
   return {
     group,
     bodyGroup,
+    bodyMat,
     haloMesh,
+    haloDiscMesh,
+    pointerMesh,
     hitMesh,
     color,
     pawnId,

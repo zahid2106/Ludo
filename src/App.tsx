@@ -14,6 +14,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import royalLudoLogo from './assets/images/royal_ludo_logo_1797436503780.jpg';
 import { LobbyModal } from './components/LobbyModal.tsx';
 import {
   PLAYER_VISUALS,
@@ -366,7 +367,7 @@ export default function App() {
           if (prev.phase !== 'waiting_roll') return prev;
           return applyDiceRoll(prev).nextState;
         });
-      }, 950);
+      }, 1150);
       return () => clearTimeout(timer);
     }
 
@@ -379,7 +380,7 @@ export default function App() {
           const res = applyPawnMove(prev, activeCol, pawnId);
           return res ? res.nextState : prev;
         });
-      }, 1100);
+      }, 1550);
       return () => clearTimeout(timer);
     }
   }, [screen, mode, showPause, localState, turnColor]);
@@ -660,36 +661,15 @@ export default function App() {
 
           {/* Left/Bottom Hero Lockup leaving live 3D board clearly visible */}
           <div className="w-full max-w-md space-y-4 pointer-events-auto mt-auto md:my-auto">
-            {/* Bespoke Inline SVG Crown & Dice Lockup */}
+            {/* Royal Ludo 3D Custom Logo & Title Lockup */}
             <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <svg
-                  width="40"
-                  height="40"
-                  viewBox="0 0 44 44"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                  className="shrink-0"
-                >
-                  <rect
-                    x="3"
-                    y="3"
-                    width="38"
-                    height="38"
-                    rx="9"
-                    fill="#26173E"
-                    stroke="#E7BF5A"
-                    strokeWidth="2.5"
-                  />
-                  <path
-                    d="M12 28L14 17L22 22L30 17L32 28H12Z"
-                    fill="#E7BF5A"
-                  />
-                  <circle cx="14" cy="14" r="2.2" fill="#E53235" />
-                  <circle cx="22" cy="12" r="2.2" fill="#F2B21B" />
-                  <circle cx="30" cy="14" r="2.2" fill="#1FA349" />
-                </svg>
+              <div className="flex items-center gap-3.5">
+                <img
+                  src={royalLudoLogo}
+                  alt="Royal Ludo 3D Logo"
+                  referrerPolicy="no-referrer"
+                  className="w-14 h-14 md:w-16 md:h-16 rounded-2xl border-2 border-amber-400/75 shadow-2xl object-cover shrink-0"
+                />
                 <h1 className="font-display text-3xl md:text-5xl font-bold tracking-tight text-[#FBF8F1]">
                   Royal Ludo 3D
                 </h1>
@@ -762,7 +742,10 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setShowLobby(true)}
+                onClick={() => {
+                  setLanError(null);
+                  setShowLobby(true);
+                }}
                 className="w-full py-2.5 text-xs font-medium bg-[#130C20] hover:bg-white/10 text-stone-200 border border-white/12 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Wifi className="w-3.5 h-3.5 text-amber-400" />
@@ -970,7 +953,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowLobby(true)}
+                    onClick={() => {
+                      setLanError(null);
+                      setShowLobby(true);
+                    }}
                     aria-label="Wi-Fi Room"
                     title={mode === 'lan_room' ? `Room ${activeState.roomCode}` : 'Wi-Fi Room'}
                     className="w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
@@ -1154,6 +1140,10 @@ export default function App() {
           onToggleBot={handleToggleBot}
           onStartMatch={handleStartLanMatch}
           onLeaveRoom={handleLeaveRoom}
+          onOpenAndroidSettings={(target) => {
+            void nearbyRef.current?.openSettings(target);
+          }}
+          onClearError={() => setLanError(null)}
           onClose={() => {
             setShowLobby(false);
             if (!lanState) {

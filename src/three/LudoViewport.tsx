@@ -335,11 +335,11 @@ export function LudoViewport({
     const diceAnim: DiceRollAnim = {
       active: false,
       elapsed: 0,
-      duration: 0.72,
+      duration: 1.35,
       startQuat: new THREE.Quaternion(),
       targetQuat: new THREE.Quaternion(),
       spinAxis: new THREE.Vector3(1, 0.4, 0.7).normalize(),
-      totalSpin: Math.PI * 6,
+      totalSpin: Math.PI * 4.5,
       landedSoundPlayed: false,
     };
 
@@ -571,7 +571,7 @@ export function LudoViewport({
             waypoints,
             currentStep: 0,
             stepElapsed: 0,
-            stepDuration: move.fromProgress === -1 ? 0.34 : 0.19,
+            stepDuration: move.fromProgress === -1 ? 0.46 : 0.29,
             startX: pawns.get(moveKey)?.group.position.x ?? startXZ.x,
             startZ: pawns.get(moveKey)?.group.position.z ?? startXZ.z,
             isReturnToYard: false,
@@ -847,7 +847,7 @@ export function LudoViewport({
           const handle = pawns.get(key)!;
           const hop = activeHops.get(key);
 
-          // Legal selection halo
+          // Legal selection halo, floor spotlight & floating pointer crown
           const isLegal =
             !titleScreenRef.current &&
             canInteractRef.current &&
@@ -857,12 +857,22 @@ export function LudoViewport({
             !hop;
 
           handle.haloMesh.visible = isLegal;
+          handle.haloDiscMesh.visible = isLegal;
+          handle.pointerMesh.visible = isLegal;
+
           if (isLegal) {
             const isHover = hoveredKey === key;
-            const ringScale = isHover
-              ? 1.18
-              : 1.0 + Math.sin(elapsedTime * 5 + id) * 0.06;
+            const pulseWave = 0.5 + 0.5 * Math.sin(elapsedTime * 6.0 + id * 0.9);
+            const ringScale = isHover ? 1.26 : 1.0 + pulseWave * 0.22;
             handle.haloMesh.scale.set(ringScale, ringScale, 1);
+            handle.haloDiscMesh.scale.set(ringScale, ringScale, 1);
+            handle.pointerMesh.position.y =
+              1.52 + Math.abs(Math.sin(elapsedTime * 5.2 + id)) * 0.24;
+            handle.pointerMesh.rotation.y = elapsedTime * 2.8;
+            handle.bodyMat.emissiveIntensity = 0.36 + pulseWave * 0.34;
+          } else {
+            handle.bodyMat.emissiveIntensity =
+              st.phase === 'selecting_move' && !titleScreenRef.current ? 0.12 : 0.22;
           }
 
           if (hop) {
@@ -923,9 +933,9 @@ export function LudoViewport({
               offZ = Math.sin(angle) * rad;
             }
 
-            const hoverLift = hoveredKey === key ? 0.14 : 0;
+            const hoverLift = hoveredKey === key ? 0.16 : 0;
             const legalBounce = isLegal
-              ? Math.max(0, Math.sin(elapsedTime * 4.5 + id * 0.8)) * 0.08
+              ? Math.abs(Math.sin(elapsedTime * 5.2 + id * 0.9)) * 0.16
               : 0;
 
             // Single-pawn home celebration jump & spin, or grand winner dance!

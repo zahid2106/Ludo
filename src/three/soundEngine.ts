@@ -105,7 +105,7 @@ class SoundEngine {
   }
 
   /**
-   * Loud, crisp physical dice shake and ivory-on-wood rattle bursts.
+   * Loud, crisp physical dice shake and ivory-on-wood rattle bursts (paced for slower roll).
    */
   public playDiceRoll(): void {
     const audio = this.ensureContext();
@@ -113,35 +113,35 @@ class SoundEngine {
     const { ctx, master } = audio;
     const now = ctx.currentTime;
 
-    const taps = [0, 0.055, 0.115, 0.18, 0.25, 0.33, 0.42, 0.51];
+    const taps = [0, 0.11, 0.23, 0.36, 0.5, 0.65, 0.81, 0.98];
     for (let i = 0; i < taps.length; i++) {
       const t = now + taps[i];
-      const decay = 1 - i * 0.07;
+      const decay = 1 - i * 0.065;
 
       // Crisp ivory clack transient
       this.scheduleNoiseBurst(
         ctx,
         master,
         t,
-        0.045,
-        1450 + Math.random() * 850,
-        2.2,
-        0.55 * decay
+        0.055,
+        1280 + Math.random() * 650,
+        2.0,
+        0.52 * decay
       );
 
       // Resonant wooden board knock
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
-      const startFreq = 290 + (i % 3) * 55 + Math.random() * 60;
+      const startFreq = 250 + (i % 3) * 45 + Math.random() * 45;
       osc.frequency.setValueAtTime(startFreq, t);
-      osc.frequency.exponentialRampToValueAtTime(92, t + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(84, t + 0.065);
       gain.gain.setValueAtTime(0.42 * decay, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
       osc.connect(gain);
       gain.connect(master);
       osc.start(t);
-      osc.stop(t + 0.06);
+      osc.stop(t + 0.085);
     }
   }
 
@@ -158,22 +158,22 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(195, now);
-    osc.frequency.exponentialRampToValueAtTime(58, now + 0.12);
-    gain.gain.setValueAtTime(0.65, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.frequency.setValueAtTime(175, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+    gain.gain.setValueAtTime(0.68, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
     osc.connect(gain);
     gain.connect(master);
     osc.start(now);
-    osc.stop(now + 0.14);
+    osc.stop(now + 0.18);
 
-    // Sharp ivory settle click + bounce
-    this.scheduleNoiseBurst(ctx, master, now, 0.04, 1800, 1.8, 0.45);
-    this.scheduleNoiseBurst(ctx, master, now + 0.075, 0.03, 2100, 2.0, 0.28);
+    // Sharp ivory settle click + slower bounce
+    this.scheduleNoiseBurst(ctx, master, now, 0.048, 1650, 1.7, 0.44);
+    this.scheduleNoiseBurst(ctx, master, now + 0.11, 0.036, 1850, 1.9, 0.28);
   }
 
   /**
-   * Crisp wooden chess piece tap on square hop.
+   * Warm, unhurried wooden chess piece tap on square hop.
    */
   public playPawnHop(stepIndex: number): void {
     const audio = this.ensureContext();
@@ -184,17 +184,17 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    const baseFreq = 320 * Math.pow(1.05, Math.min(stepIndex, 6));
+    const baseFreq = 265 * Math.pow(1.045, Math.min(stepIndex, 6));
     osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.55, now + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.52, now + 0.095);
     gain.gain.setValueAtTime(0.32, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
     osc.connect(gain);
     gain.connect(master);
     osc.start(now);
-    osc.stop(now + 0.085);
+    osc.stop(now + 0.12);
 
-    this.scheduleNoiseBurst(ctx, master, now, 0.025, 1100, 2.5, 0.18);
+    this.scheduleNoiseBurst(ctx, master, now, 0.03, 980, 2.2, 0.16);
   }
 
   public playCapture(): void {
