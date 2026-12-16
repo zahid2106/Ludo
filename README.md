@@ -1,15 +1,21 @@
 # Royal Ludo 3D
 
-3D tabletop Ludo game featuring a 15×15 walnut-and-brass board, square-by-square hopping pawns, tumbling 3D dice, colour-oriented cameras, and local Wi-Fi/hotspot room synchronization.
+3D tabletop Ludo game featuring vivid board markings, Staunton chess-style pieces, tumbling 3D dice, colour-oriented cameras, celebratory dhol & dancing robot finale, and no-IP local multiplayer via Google Nearby Connections (`Strategy.P2P_STAR`).
 
-## Android APK Build on GitHub (No Unity License Required)
+## Download & Build Android APK on GitHub
 
-Every push to `main` (or clicking **Actions → Build Android APK → Run workflow**) builds a ready-to-install **`RoyalLudo3D.apk`** automatically using Capacitor 7 and Android Gradle—no PC, Unity Hub, or license secrets needed:
+Every push to `main` (or clicking **Actions → Build Android APK → Run workflow**) builds **`RoyalLudo3D.apk`** automatically using Capacitor 7 and Android Gradle:
 
-1. Open **Actions → Build Android APK** in your GitHub repository.
-2. Download the **`RoyalLudo3D-Android-APK`** artifact (`RoyalLudo3D.apk`) directly onto your Android phone and install it.
+1. **Direct APK download (Recommended on Android):** Open the **Releases** section on your GitHub repository page, tap the latest release, and download **`RoyalLudo3D.apk`** directly to install.
+2. **From Actions tab:** Open **Actions → Build Android APK**, tap the latest green workflow run, scroll to **Artifacts**, and download **`RoyalLudo3D-Android-APK`** (zip containing `RoyalLudo3D.apk`).
 
-## Web App & Local Wi-Fi Server
+## Android Offline Multiplayer (No Internet / No IP Needed)
+
+- **Host:** Tap **Create Wi-Fi Room** to advertise `"<Your Name>'s Room"` using Google Nearby Connections (`P2P_STAR`).
+- **Join:** Tap **Join Existing Room** to scan nearby rooms and tap a host's room to connect automatically.
+- **Permissions:** Grants `NEARBY_WIFI_DEVICES`, `BLUETOOTH_SCAN`, `BLUETOOTH_ADVERTISE`, `BLUETOOTH_CONNECT`, `ACCESS_FINE_LOCATION`, and `ACCESS_WIFI_STATE` with Android version fallbacks.
+
+## Web App Development
 
 Requirements: **Node.js 22+**
 
@@ -20,5 +26,3 @@ npm run lint       # TypeScript typecheck
 npm run build      # Production build into dist/
 NODE_ENV=production npm start
 ```
-
-All phones on the same Wi-Fi network or mobile hotspot can connect via the host's LAN address (`http://<host-ip>:3000`) and rejoin with their same colour seat if disconnected.

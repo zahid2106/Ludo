@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -130,3 +133,14 @@ jobs:
           path: android/app/build/outputs/apk/debug/RoyalLudo3D.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish RoyalLudo3D.apk to GitHub Releases
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-build-${{ github.run_number }}
+          name: Royal Ludo 3D APK (#${{ github.run_number }})
+          body: Direct installable Android APK for Royal Ludo 3D (Capacitor 7 + Google Nearby Connections P2P_STAR).
+          files: android/app/build/outputs/apk/debug/RoyalLudo3D.apk
+          make_latest: true
+          fail_on_unmatched_files: true
