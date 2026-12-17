@@ -9,9 +9,11 @@ import {
   PLAYER_VISUALS,
   applyDiceRoll,
   applyPawnMove,
+  canEnableTeamMode,
   chooseBestBotPawn,
   createInitialGameState,
   getActiveColorsForCount,
+  getActivePawnColor,
   getCurrentTurnColor,
 } from './src/game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor, RoomSummary } from './src/game/types.ts';
@@ -289,6 +291,25 @@ async function startServer(): Promise<void> {
             ? `${PLAYER_VISUALS[targetColor].label} Bot`
             : PLAYER_VISUALS[targetColor].label;
         seat.connected = seat.control === 'bot';
+        if (seat.control === 'bot') {
+          room.state.teamMode = false;
+        }
+        broadcastRoom(room);
+        return;
+      }
+
+      if (type === 'room:toggle_team' && conn.playerToken === room.hostToken) {
+        if (room.state.phase !== 'lobby') return;
+        if (!canEnableTeamMode(room.state, true)) {
+          room.state.teamMode = false;
+          sendJson(ws, {
+            type: 'room:error',
+            message: '2v2 Team Mode is only available when 4 physical friends join (no bots).',
+          });
+          broadcastRoom(room);
+          return;
+        }
+        room.state.teamMode = !room.state.teamMode;
         broadcastRoom(room);
         return;
       }
@@ -296,13 +317,18 @@ async function startServer(): Promise<void> {
       if (type === 'room:start' && conn.playerToken === room.hostToken) {
         if (room.state.phase !== 'lobby') return;
         // Convert any unjoined human seats into bots if fewer joined, or start if >= 2 seats ready
+        let convertedToBot = false;
         for (const c of room.state.activeColors) {
           const seat = room.state.seats[c];
           if (seat.control === 'human' && seat.playerToken === null) {
             seat.control = 'bot';
             seat.name = `${PLAYER_VISUALS[c].label} Bot`;
             seat.connected = true;
+            convertedToBot = true;
           }
+        }
+        if (convertedToBot || !canEnableTeamMode(room.state, true)) {
+          room.state.teamMode = false;
         }
         room.state.phase = 'waiting_roll';
         room.state.turnIndex = 0;
@@ -327,11 +353,11 @@ async function startServer(): Promise<void> {
 
       if (type === 'game:move') {
         if (room.state.phase !== 'selecting_move') return;
-        const turnColor = getCurrentTurnColor(room.state);
-        if (conn.color !== turnColor) return;
+        const pawnColor = getActivePawnColor(room.state);
+        if (conn.color !== pawnColor) return;
 
         const pawnId = Number(msg.pawnId);
-        const res = applyPawnMove(room.state, turnColor, pawnId);
+        const res = applyPawnMove(room.state, pawnColor, pawnId);
         if (!res) return;
 
         room.state = res.nextState;
@@ -340,12 +366,32 @@ async function startServer(): Promise<void> {
         return;
       }
 
+      if (type === 'voice:audio') {
+        if (typeof msg.data !== 'string' || msg.data.length === 0 || msg.data.length > 24000) {
+          return;
+        }
+        for (const peer of room.clients) {
+          if (peer !== conn) {
+            sendJson(peer.ws, {
+              type: 'voice:audio',
+              fromColor: conn.color,
+              data: msg.data,
+            });
+          }
+        }
+        return;
+      }
+
       if (type === 'game:restart' && conn.playerToken === room.hostToken) {
         const prevSeats = room.state.seats;
+        const keepTeam = Boolean(
+          room.state.teamMode && canEnableTeamMode(room.state, false)
+        );
         const fresh = createInitialGameState(
           room.state.roomCode,
           room.state.activeColors,
-          'waiting_roll'
+          'waiting_roll',
+          keepTeam
         );
         for (const c of COLOR_ORDER) {
           fresh.seats[c].name = prevSeats[c].name;

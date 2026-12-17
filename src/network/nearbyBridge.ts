@@ -5,9 +5,11 @@ import {
   PLAYER_VISUALS,
   applyDiceRoll,
   applyPawnMove,
+  canEnableTeamMode,
   chooseBestBotPawn,
   createInitialGameState,
   getActiveColorsForCount,
+  getActivePawnColor,
   getCurrentTurnColor,
 } from '../game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor } from '../game/types.ts';
@@ -32,6 +34,21 @@ export interface NearbyConnectionsNative {
   sendPayloadToAll(options: { data: string }): Promise<void>;
   stopAll(): Promise<void>;
   openSettingsPanel(options: { target: 'wifi' | 'bluetooth' | 'location' | 'app' }): Promise<void>;
+  setVoiceMicEnabled(options: { enabled: boolean }): Promise<{
+    micEnabled: boolean;
+    speakerEnabled: boolean;
+    granted: boolean;
+    message?: string;
+  }>;
+  setVoiceSpeakerEnabled(options: { enabled: boolean }): Promise<{
+    micEnabled: boolean;
+    speakerEnabled: boolean;
+  }>;
+  getVoiceState(): Promise<{
+    micEnabled: boolean;
+    speakerEnabled: boolean;
+    granted: boolean;
+  }>;
   addListener(
     eventName: 'endpointFound',
     listenerFunc: (info: { endpointId: string; endpointName: string; serviceId: string }) => void
@@ -220,6 +237,28 @@ export class NearbyMultiplayerManager {
     } catch {
       // ignore
     }
+  }
+
+  async setVoiceMicEnabled(enabled: boolean): Promise<{
+    micEnabled: boolean;
+    speakerEnabled: boolean;
+    granted: boolean;
+    message?: string;
+  }> {
+    if (!isAndroidNearbyAvailable()) {
+      return { micEnabled: false, speakerEnabled: true, granted: false };
+    }
+    return NearbyConnections.setVoiceMicEnabled({ enabled });
+  }
+
+  async setVoiceSpeakerEnabled(enabled: boolean): Promise<{
+    micEnabled: boolean;
+    speakerEnabled: boolean;
+  }> {
+    if (!isAndroidNearbyAvailable()) {
+      return { micEnabled: false, speakerEnabled: enabled };
+    }
+    return NearbyConnections.setVoiceSpeakerEnabled({ enabled });
   }
 
   async ensurePermissions(): Promise<boolean> {
@@ -483,7 +522,7 @@ export class NearbyMultiplayerManager {
       this.scheduleHostBotIfNeeded();
     } else if (type === 'game:move') {
       if (this.hostState.phase !== 'selecting_move') return;
-      if (sender.color !== getCurrentTurnColor(this.hostState)) return;
+      if (sender.color !== getActivePawnColor(this.hostState)) return;
       const pawnId = Number(msg.pawnId);
       const res = applyPawnMove(this.hostState, sender.color, pawnId);
       if (!res) return;
@@ -522,18 +561,40 @@ export class NearbyMultiplayerManager {
     seat.name =
       seat.control === 'bot' ? `${PLAYER_VISUALS[color].label} Bot` : PLAYER_VISUALS[color].label;
     seat.connected = seat.control === 'bot';
+    if (seat.control === 'bot') {
+      this.hostState.teamMode = false;
+    }
+    this.broadcastHostState();
+  }
+
+  toggleTeamMode(): void {
+    if (this.role !== 'host' || !this.hostState || this.hostState.phase !== 'lobby') return;
+    if (!canEnableTeamMode(this.hostState, true)) {
+      this.hostState.teamMode = false;
+      this.callbacks.onError(
+        '2v2 Team Mode is only available when 4 physical friends join (no bots).'
+      );
+      this.broadcastHostState();
+      return;
+    }
+    this.hostState.teamMode = !this.hostState.teamMode;
     this.broadcastHostState();
   }
 
   startMatch(): void {
     if (this.role !== 'host' || !this.hostState || this.hostState.phase !== 'lobby') return;
+    let convertedToBot = false;
     for (const c of this.hostState.activeColors) {
       const seat = this.hostState.seats[c];
       if (seat.control === 'human' && seat.playerToken === null) {
         seat.control = 'bot';
         seat.name = `${PLAYER_VISUALS[c].label} Bot`;
         seat.connected = true;
+        convertedToBot = true;
       }
+    }
+    if (convertedToBot || !canEnableTeamMode(this.hostState, true)) {
+      this.hostState.teamMode = false;
     }
     this.hostState.phase = 'waiting_roll';
     this.hostState.turnIndex = 0;
@@ -561,7 +622,7 @@ export class NearbyMultiplayerManager {
   movePawn(pawnId: number): void {
     if (this.role === 'host') {
       if (!this.hostState || !this.hostColor || this.hostState.phase !== 'selecting_move') return;
-      if (getCurrentTurnColor(this.hostState) !== this.hostColor) return;
+      if (getActivePawnColor(this.hostState) !== this.hostColor) return;
       const res = applyPawnMove(this.hostState, this.hostColor, pawnId);
       if (!res) return;
       this.hostState = res.nextState;
@@ -578,10 +639,14 @@ export class NearbyMultiplayerManager {
   restartMatch(): void {
     if (this.role !== 'host' || !this.hostState) return;
     const prevSeats = this.hostState.seats;
+    const keepTeam = Boolean(
+      this.hostState.teamMode && canEnableTeamMode(this.hostState, false)
+    );
     const fresh = createInitialGameState(
       this.hostState.roomCode,
       this.hostState.activeColors,
-      'waiting_roll'
+      'waiting_roll',
+      keepTeam
     );
     for (const c of COLOR_ORDER) {
       fresh.seats[c].name = prevSeats[c].name;

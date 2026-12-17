@@ -2,9 +2,14 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  HeadphoneOff,
+  Headphones,
   Menu,
+  Mic,
+  MicOff,
   Pause,
   RotateCcw,
+  Shield,
   Trophy,
   User,
   Users,
@@ -22,7 +27,9 @@ import {
   chooseBestBotPawn,
   createInitialGameState,
   getActiveColorsForCount,
+  getActivePawnColor,
   getCurrentTurnColor,
+  getTeamNumber,
 } from './game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor } from './game/types.ts';
 import {
@@ -30,6 +37,7 @@ import {
   isAndroidNearbyAvailable,
   type DiscoveredNearbyRoom,
 } from './network/nearbyBridge.ts';
+import { WebVoiceChat } from './network/webVoiceChat.ts';
 import { LudoViewport } from './three/LudoViewport.tsx';
 import { soundEngine } from './three/soundEngine.ts';
 
@@ -138,6 +146,11 @@ export default function App() {
   const [isConnecting, setIsConnecting] = useState(false);
 
   // UI overlays & preferences
+  const [passPlayTeamMode, setPassPlayTeamMode] = useState(false);
+  const [voiceMicOn, setVoiceMicOn] = useState(false);
+  const [voiceSpeakerOn, setVoiceSpeakerOn] = useState(true);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const webVoiceRef = useRef<WebVoiceChat | null>(null);
   const [showLobby, setShowLobby] = useState(false);
   const [showPause, setShowPause] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -151,6 +164,8 @@ export default function App() {
 
   const activeState = mode === 'lan_room' && lanState ? lanState : localState;
   const turnColor = getCurrentTurnColor(activeState);
+  const pawnColor = getActivePawnColor(activeState);
+  const isPartnerSharing = Boolean(activeState.teamMode && pawnColor !== turnColor);
 
   // Trigger single-pawn home toast & auto-dismiss strictly after 3 seconds
   useEffect(() => {
@@ -183,15 +198,25 @@ export default function App() {
     setShowVictoryModal(false);
   }, [screen, activeState.phase]);
 
+  useEffect(() => {
+    if (!voiceError) return;
+    const t = window.setTimeout(() => {
+      setVoiceError(null);
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, [voiceError]);
+
   // Determine which colour the camera should face:
   // - Solo: always face Red (player's own colour)
-  // - Pass & Play: smoothly rotate to face current turn's colour
+  // - Pass & Play: smoothly rotate to face current turn's roller (or partner's pawns if sharing)
   // - Multiplayer Room: face the phone's own assigned colour
   const cameraTargetColor: PlayerColor =
     mode === 'lan_room' && lanColor
       ? lanColor
       : mode === 'pass_and_play'
-      ? turnColor
+      ? activeState.phase === 'selecting_move'
+        ? pawnColor
+        : turnColor
       : activeState.activeColors[0] ?? 'red';
 
   const canLocalInteract = useMemo(() => {
@@ -202,9 +227,14 @@ export default function App() {
       return false;
     }
     if (mode === 'lan_room') {
-      return lanColor !== null && turnColor === lanColor;
+      if (lanColor === null) return false;
+      return activeState.phase === 'selecting_move'
+        ? pawnColor === lanColor
+        : turnColor === lanColor;
     }
-    const seat = activeState.seats[turnColor];
+    const interactingColor =
+      activeState.phase === 'selecting_move' ? pawnColor : turnColor;
+    const seat = activeState.seats[interactingColor];
     return seat?.control === 'human';
   }, [
     screen,
@@ -215,6 +245,7 @@ export default function App() {
     mode,
     lanColor,
     turnColor,
+    pawnColor,
   ]);
 
   // Initialize Google Nearby Connections P2P_STAR Manager on Android APK
@@ -292,6 +323,7 @@ export default function App() {
             yourColor?: PlayerColor;
             isHost?: boolean;
             message?: string;
+            data?: string;
           };
           if (msg.type === 'room:state' && msg.state) {
             setLanState(msg.state);
@@ -305,6 +337,8 @@ export default function App() {
             }
           } else if (msg.type === 'room:error' && msg.message) {
             setLanError(msg.message);
+          } else if (msg.type === 'voice:audio' && msg.data) {
+            webVoiceRef.current?.playIncomingBase64(msg.data);
           }
         } catch {
           // ignore malformed packet
@@ -320,11 +354,26 @@ export default function App() {
 
   useEffect(() => {
     return () => {
+      webVoiceRef.current?.dispose();
+      webVoiceRef.current = null;
       if (wsRef.current) {
         wsRef.current.close();
       }
     };
   }, []);
+
+  // Ensure WebVoiceChat instance exists when playing in a browser WebSocket room
+  useEffect(() => {
+    if (isNativeNearby) return;
+    if (lanState && !webVoiceRef.current) {
+      webVoiceRef.current = new WebVoiceChat((base64Pcm) => {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({ type: 'voice:audio', data: base64Pcm }));
+        }
+      });
+      webVoiceRef.current.setSpeakerEnabled(voiceSpeakerOn);
+    }
+  }, [isNativeNearby, lanState, voiceSpeakerOn]);
 
   // Local Solo / Pass-and-Play start
   const startLocalGame = useCallback(
@@ -332,7 +381,9 @@ export default function App() {
       soundEngine.unlock();
       soundEngine.stopCelebration();
       const colors = getActiveColorsForCount(count);
-      const fresh = createInitialGameState('LOCAL', colors, 'waiting_roll');
+      const enableTeam =
+        chosenMode === 'pass_and_play' && count === 4 && passPlayTeamMode;
+      const fresh = createInitialGameState('LOCAL', colors, 'waiting_roll', enableTeam);
       if (chosenMode === 'solo') {
         fresh.seats[colors[0]].name = 'You';
         for (let i = 1; i < colors.length; i++) {
@@ -355,7 +406,7 @@ export default function App() {
       setScreen('playing');
       setCameraResetNonce((n) => n + 1);
     },
-    []
+    [passPlayTeamMode]
   );
 
   // Bot turn automation for Solo mode
@@ -424,7 +475,7 @@ export default function App() {
       } else {
         setLocalState((prev) => {
           if (prev.phase !== 'selecting_move') return prev;
-          const c = getCurrentTurnColor(prev);
+          const c = getActivePawnColor(prev);
           const res = applyPawnMove(prev, c, pawnId);
           return res ? res.nextState : prev;
         });
@@ -570,6 +621,58 @@ export default function App() {
     }
   };
 
+  const handleToggleTeamMode = () => {
+    if (isNativeNearby) {
+      nearbyRef.current?.toggleTeamMode();
+    } else {
+      wsRef.current?.send(JSON.stringify({ type: 'room:toggle_team' }));
+    }
+  };
+
+  const handleToggleVoiceMic = async () => {
+    const next = !voiceMicOn;
+    setVoiceError(null);
+    if (isNativeNearby) {
+      if (!nearbyRef.current) return;
+      const res = await nearbyRef.current.setVoiceMicEnabled(next);
+      setVoiceMicOn(res.micEnabled);
+      if (next && !res.granted) {
+        const msg = res.message || 'Microphone permission is required for voice chat.';
+        setLanError(msg);
+        setVoiceError(msg);
+      }
+      return;
+    }
+
+    if (!webVoiceRef.current) {
+      webVoiceRef.current = new WebVoiceChat((base64Pcm) => {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({ type: 'voice:audio', data: base64Pcm }));
+        }
+      });
+      webVoiceRef.current.setSpeakerEnabled(voiceSpeakerOn);
+    }
+    const res = await webVoiceRef.current.setMicEnabled(next);
+    if (res.ok) {
+      setVoiceMicOn(next);
+    } else {
+      setVoiceMicOn(false);
+      const msg = res.message || 'Microphone permission denied.';
+      setLanError(msg);
+      setVoiceError(msg);
+    }
+  };
+
+  const handleToggleVoiceSpeaker = () => {
+    const next = !voiceSpeakerOn;
+    setVoiceSpeakerOn(next);
+    if (isNativeNearby) {
+      void nearbyRef.current?.setVoiceSpeakerEnabled(next);
+    } else {
+      webVoiceRef.current?.setSpeakerEnabled(next);
+    }
+  };
+
   const handleStartLanMatch = () => {
     if (isNativeNearby) {
       nearbyRef.current?.startMatch();
@@ -580,6 +683,11 @@ export default function App() {
 
   const handleLeaveRoom = () => {
     soundEngine.stopCelebration();
+    webVoiceRef.current?.dispose();
+    webVoiceRef.current = null;
+    setVoiceMicOn(false);
+    setVoiceSpeakerOn(true);
+    setVoiceError(null);
     if (isNativeNearby) {
       void nearbyRef.current?.stopAll();
     } else {
@@ -624,6 +732,7 @@ export default function App() {
   };
 
   const activeVis = PLAYER_VISUALS[turnColor];
+  const activePawnVis = PLAYER_VISUALS[pawnColor];
   const bottomColor = cameraTargetColor;
   const bottomVis = PLAYER_VISUALS[bottomColor];
   const humanOpponentColors = activeState.activeColors.filter(
@@ -732,6 +841,39 @@ export default function App() {
                 </div>
               </div>
 
+              {mode === 'pass_and_play' && playerCount === 4 && (
+                <button
+                  type="button"
+                  onClick={() => setPassPlayTeamMode((v) => !v)}
+                  className={`w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                    passPlayTeamMode
+                      ? 'bg-amber-500/18 border-amber-400/75 text-amber-200'
+                      : 'bg-[#130C20] border-white/12 text-stone-300 hover:border-white/25'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+                    <div className="min-w-0 leading-tight">
+                      <div className="text-xs font-semibold">
+                        2v2 Team Mode (Red+Yellow vs Green+Blue)
+                      </div>
+                      <div className="text-[10px] text-stone-400">
+                        4 friends only · finished friend shares dice numbers
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                      passPlayTeamMode
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'bg-white/10 text-stone-300'
+                    }`}
+                  >
+                    {passPlayTeamMode ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() =>
@@ -790,6 +932,40 @@ export default function App() {
                 >
                   {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
+                {mode === 'lan_room' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleVoiceMic()}
+                      aria-label={voiceMicOn ? 'Turn Mic Off' : 'Turn Mic On'}
+                      title={voiceMicOn ? 'Mic ON' : 'Mic OFF'}
+                      className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
+                        voiceMicOn
+                          ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                          : 'bg-[#1C122D]/90 border-white/20 text-stone-300 hover:text-white'
+                      }`}
+                    >
+                      {voiceMicOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleVoiceSpeaker}
+                      aria-label={voiceSpeakerOn ? 'Turn Voice Speaker Off' : 'Turn Voice Speaker On'}
+                      title={voiceSpeakerOn ? 'Voice Speaker ON' : 'Voice Speaker OFF'}
+                      className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
+                        voiceSpeakerOn
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                          : 'bg-[#1C122D]/90 border-white/20 text-stone-400 hover:text-white'
+                      }`}
+                    >
+                      {voiceSpeakerOn ? (
+                        <Headphones className="w-4 h-4" />
+                      ) : (
+                        <HeadphoneOff className="w-4 h-4" />
+                      )}
+                    </button>
+                  </>
+                )}
               </div>
 
               {mode === 'lan_room' && (
@@ -814,7 +990,10 @@ export default function App() {
                 {humanOpponentColors.map((c) => {
                   const seat = activeState.seats[c];
                   const vis = PLAYER_VISUALS[c];
-                  const isTurn = c === turnColor && activeState.phase !== 'finished';
+                  const isTurn =
+                    (c === turnColor ||
+                      (activeState.phase === 'selecting_move' && c === pawnColor)) &&
+                    activeState.phase !== 'finished';
 
                   return (
                     <div
@@ -832,8 +1011,15 @@ export default function App() {
                         <User className="w-3.5 h-3.5" />
                       </div>
                       <div className="min-w-0 leading-tight">
-                        <div className="text-[11px] font-semibold text-stone-100 truncate max-w-[78px]">
-                          {seat.name}
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-[11px] font-semibold text-stone-100 truncate max-w-[78px]">
+                            {seat.name}
+                          </span>
+                          {activeState.teamMode && (
+                            <span className="text-[9px] font-bold px-1 rounded bg-white/10 text-amber-300 shrink-0">
+                              T{getTeamNumber(c)}
+                            </span>
+                          )}
                         </div>
                       </div>
                       {isTurn && activeState.currentDice && (
@@ -893,12 +1079,22 @@ export default function App() {
                     >
                       <span
                         className="w-2 h-2 rounded-full inline-block shrink-0"
-                        style={{ backgroundColor: activeVis.hex }}
+                        style={{
+                          backgroundColor: isPartnerSharing
+                            ? activePawnVis.hex
+                            : activeVis.hex,
+                        }}
                       />
                       {canRollNow
-                        ? 'Tap to roll'
+                        ? isPartnerSharing
+                          ? `Roll for ${activePawnVis.label}`
+                          : 'Tap to roll'
                         : activeState.phase === 'selecting_move' && canLocalInteract
-                        ? 'Pick glowing'
+                        ? isPartnerSharing
+                          ? `${activeVis.label} shared -> Pick`
+                          : 'Pick glowing'
+                        : isPartnerSharing && activeState.phase === 'selecting_move'
+                        ? `${activeVis.label} -> ${activePawnVis.label} moves`
                         : `${activeVis.label}'s turn`}
                     </div>
                   </div>
@@ -960,13 +1156,23 @@ export default function App() {
         </div>
       )}
 
+      {screen === 'playing' && voiceError && !showLobby && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="px-4 py-2 rounded-xl bg-red-950/95 border border-red-400/60 shadow-2xl text-xs font-medium text-red-100 whitespace-nowrap">
+            {voiceError}
+          </div>
+        </div>
+      )}
+
       {screen === 'playing' && activeState.phase === 'finished' && !showVictoryModal && (
         <div className="fixed top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
           <div className="px-4 py-2.5 rounded-2xl bg-[#1C122D]/95 border-2 border-amber-400 shadow-2xl flex items-center gap-3">
             <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
             <div className="text-left leading-tight">
               <div className="text-xs font-bold text-white">
-                {activeState.winnerOrder[0]
+                {activeState.teamMode && activeState.winnerOrder.length >= 2
+                  ? `Team ${getTeamNumber(activeState.winnerOrder[0])} (${activeState.seats[activeState.winnerOrder[0]].name} & ${activeState.seats[activeState.winnerOrder[1]].name}) Wins!`
+                  : activeState.winnerOrder[0]
                   ? `${activeState.seats[activeState.winnerOrder[0]].name} Wins!`
                   : 'Victory!'}
               </div>
@@ -994,35 +1200,42 @@ export default function App() {
             </div>
             <div>
               <h2 className="font-display text-2xl font-bold text-stone-100">
-                Match Complete
+                {activeState.teamMode ? '2v2 Team Victory' : 'Match Complete'}
               </h2>
               <p className="text-xs text-stone-400 mt-1">
-                Final podium standings
+                {activeState.teamMode
+                  ? `Team ${getTeamNumber(activeState.winnerOrder[0] ?? 'red')} wins the match`
+                  : 'Final podium standings'}
               </p>
             </div>
             <div className="space-y-2 text-left">
-              {activeState.winnerOrder.map((c, idx) => (
-                <div
-                  key={c}
-                  className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="font-mono-num text-xs text-amber-400 w-5">
-                      #{idx + 1}
-                    </span>
-                    <span
-                      className="w-3 h-3 rounded-full"
-                      style={{ backgroundColor: PLAYER_VISUALS[c].hex }}
-                    />
-                    <span className="text-sm font-medium text-stone-100">
-                      {activeState.seats[c].name}
+              {activeState.winnerOrder.map((c, idx) => {
+                const rank = activeState.seats[c]?.finishRank ?? idx + 1;
+                return (
+                  <div
+                    key={c}
+                    className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="font-mono-num text-xs text-amber-400 w-5">
+                        #{rank}
+                      </span>
+                      <span
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: PLAYER_VISUALS[c].hex }}
+                      />
+                      <span className="text-sm font-medium text-stone-100">
+                        {activeState.seats[c].name}
+                      </span>
+                    </div>
+                    <span className="text-xs text-stone-400">
+                      {activeState.teamMode
+                        ? `Team ${getTeamNumber(c)} · ${PLAYER_VISUALS[c].label}`
+                        : PLAYER_VISUALS[c].label}
                     </span>
                   </div>
-                  <span className="text-xs text-stone-400">
-                    {PLAYER_VISUALS[c].label}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <div className="flex gap-2.5">
               <button
@@ -1096,12 +1309,17 @@ export default function App() {
           nearbyRooms={nearbyRooms}
           isDiscovering={isDiscovering}
           isConnecting={isConnecting}
+          voiceMicOn={voiceMicOn}
+          voiceSpeakerOn={voiceSpeakerOn}
+          onToggleVoiceMic={() => void handleToggleVoiceMic()}
+          onToggleVoiceSpeaker={handleToggleVoiceSpeaker}
           onStartDiscovery={handleStartDiscovery}
           onStopDiscovery={handleStopDiscovery}
           onCreateRoom={handleCreateRoom}
           onJoinNearbyRoom={handleJoinNearbyRoom}
           onJoinRoom={handleJoinRoom}
           onToggleBot={handleToggleBot}
+          onToggleTeamMode={handleToggleTeamMode}
           onStartMatch={handleStartLanMatch}
           onLeaveRoom={handleLeaveRoom}
           onOpenAndroidSettings={(target) => {

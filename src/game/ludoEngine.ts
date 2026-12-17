@@ -235,10 +235,50 @@ function createPawns(color: PlayerColor): PawnState[] {
   return [0, 1, 2, 3].map((id) => ({ id, color, progress: -1 }));
 }
 
+export function getPartnerColor(color: PlayerColor): PlayerColor {
+  switch (color) {
+    case 'red':
+      return 'yellow';
+    case 'yellow':
+      return 'red';
+    case 'green':
+      return 'blue';
+    case 'blue':
+      return 'green';
+  }
+}
+
+export function getTeamNumber(color: PlayerColor): 1 | 2 {
+  return color === 'red' || color === 'yellow' ? 1 : 2;
+}
+
+export function areTeammates(a: PlayerColor, b: PlayerColor): boolean {
+  return getTeamNumber(a) === getTeamNumber(b);
+}
+
+export function hasAllPawnsHome(seat: PlayerSeat | undefined): boolean {
+  if (!seat) return false;
+  return seat.pawns.every((p) => p.progress === 56);
+}
+
+export function canEnableTeamMode(
+  state: LudoGameState,
+  requireJoinedTokens = false
+): boolean {
+  if (state.activeColors.length !== 4) return false;
+  return state.activeColors.every((c) => {
+    const seat = state.seats[c];
+    if (!seat || seat.control !== 'human') return false;
+    if (requireJoinedTokens && !seat.playerToken) return false;
+    return true;
+  });
+}
+
 export function createInitialGameState(
   roomCode: string,
   activeColors: PlayerColor[] = ['red', 'green', 'yellow', 'blue'],
-  phase: GamePhase = 'waiting_roll'
+  phase: GamePhase = 'waiting_roll',
+  teamMode = false
 ): LudoGameState {
   const seats = {} as Record<PlayerColor, PlayerSeat>;
   for (const color of COLOR_ORDER) {
@@ -268,11 +308,28 @@ export function createInitialGameState(
     lastMove: null,
     statusBanner: `${PLAYER_VISUALS[activeColors[0]].label} to roll`,
     rollNonce: 0,
+    teamMode: Boolean(teamMode && activeColors.length === 4),
   };
 }
 
 export function getCurrentTurnColor(state: LudoGameState): PlayerColor {
   return state.activeColors[state.turnIndex] ?? 'red';
+}
+
+/**
+ * Returns the color whose pawns should move on the current turn.
+ * In 2v2 Team Mode, once a player's 4 pawns are all Home, they roll and share
+ * their dice numbers with their teammate's remaining pawns!
+ */
+export function getActivePawnColor(state: LudoGameState): PlayerColor {
+  const turnColor = getCurrentTurnColor(state);
+  if (state.teamMode && hasAllPawnsHome(state.seats[turnColor])) {
+    const partner = getPartnerColor(turnColor);
+    if (!hasAllPawnsHome(state.seats[partner])) {
+      return partner;
+    }
+  }
+  return turnColor;
 }
 
 export function computeLegalPawnIds(
@@ -300,7 +357,14 @@ export function advanceTurnIndex(state: LudoGameState): number {
     const candidateIdx = (state.turnIndex + offset) % count;
     const candidateColor = state.activeColors[candidateIdx];
     const seat = state.seats[candidateColor];
-    if (seat && seat.finishRank === null && seat.control !== 'empty') {
+    if (!seat || seat.control === 'empty') continue;
+
+    if (state.teamMode) {
+      const partnerSeat = state.seats[getPartnerColor(candidateColor)];
+      if (!hasAllPawnsHome(seat) || !hasAllPawnsHome(partnerSeat)) {
+        return candidateIdx;
+      }
+    } else if (seat.finishRank === null) {
       return candidateIdx;
     }
   }
@@ -314,6 +378,8 @@ export function applyDiceRoll(
   forcedRoll?: number
 ): { nextState: LudoGameState; rolledValue: number } {
   const turnColor = getCurrentTurnColor(state);
+  const pawnColor = getActivePawnColor(state);
+  const isPartnerShare = Boolean(state.teamMode && pawnColor !== turnColor);
   const diceValue =
     forcedRoll !== undefined ? forcedRoll : Math.floor(Math.random() * 6) + 1;
 
@@ -351,7 +417,7 @@ export function applyDiceRoll(
     };
   }
 
-  const legalPawnIds = computeLegalPawnIds(state, turnColor, diceValue);
+  const legalPawnIds = computeLegalPawnIds(state, pawnColor, diceValue);
 
   if (legalPawnIds.length === 0) {
     const nextTurnIdx = advanceTurnIndex(state);
@@ -379,7 +445,9 @@ export function applyDiceRoll(
       currentDice: diceValue,
       consecutiveSixes: nextSixes,
       legalPawnIds,
-      statusBanner: `${PLAYER_VISUALS[turnColor].label} rolled ${diceValue} · Choose a pawn`,
+      statusBanner: isPartnerShare
+        ? `${state.seats[turnColor].name} shared ${diceValue} with ${state.seats[pawnColor].name}`
+        : `${PLAYER_VISUALS[turnColor].label} rolled ${diceValue} · Choose a pawn`,
       rollNonce: state.rollNonce + 1,
     },
   };
@@ -391,11 +459,13 @@ export function applyPawnMove(
   pawnId: number
 ): { nextState: LudoGameState; move: MoveRecord } | null {
   if (state.phase !== 'selecting_move' || state.currentDice === null) return null;
-  if (getCurrentTurnColor(state) !== color) return null;
+  const pawnColor = getActivePawnColor(state);
+  if (pawnColor !== color) return null;
   if (!state.legalPawnIds.includes(pawnId)) return null;
 
+  const turnColor = getCurrentTurnColor(state);
   const diceValue = state.currentDice;
-  const seat = state.seats[color];
+  const seat = state.seats[pawnColor];
   const pawn = seat.pawns.find((p) => p.id === pawnId);
   if (!pawn) return null;
 
@@ -411,14 +481,15 @@ export function applyPawnMove(
     };
   }
 
-  nextSeats[color].pawns[pawnId].progress = toProgress;
+  nextSeats[pawnColor].pawns[pawnId].progress = toProgress;
 
-  // Check capture on non-safe outer track squares (0..50)
+  // Check capture on non-safe outer track squares (0..50); teammates never capture each other in 2v2
   const captured: { color: PlayerColor; pawnId: number }[] = [];
-  const destGlobal = getGlobalTrackIndex(color, toProgress);
+  const destGlobal = getGlobalTrackIndex(pawnColor, toProgress);
   if (destGlobal !== null && !SAFE_TRACK_INDICES.has(destGlobal)) {
     for (const otherColor of state.activeColors) {
-      if (otherColor === color) continue;
+      if (otherColor === pawnColor) continue;
+      if (state.teamMode && areTeammates(pawnColor, otherColor)) continue;
       for (const otherPawn of nextSeats[otherColor].pawns) {
         const otherGlobal = getGlobalTrackIndex(otherColor, otherPawn.progress);
         if (otherGlobal === destGlobal) {
@@ -429,41 +500,67 @@ export function applyPawnMove(
     }
   }
 
-  // Check if player just finished all 4 pawns
-  const nextWinners = [...state.winnerOrder];
-  const allHome = nextSeats[color].pawns.every((p) => p.progress === 56);
-  if (allHome && nextSeats[color].finishRank === null) {
-    nextSeats[color].finishRank = nextWinners.length + 1;
-    nextWinners.push(color);
-  }
-
+  // Check completion (individual or 2v2 Team Victory when both partners have all 4 Home)
+  let nextWinners = [...state.winnerOrder];
+  const allHome = hasAllPawnsHome(nextSeats[pawnColor]);
   const reachedHome = toProgress === 56;
-  const bonusRoll = !allHome && (diceValue === 6 || captured.length > 0 || reachedHome);
 
-  // Check if game is over (only 1 non-finished active player left)
-  const unfinished = state.activeColors.filter(
-    (c) => nextSeats[c].finishRank === null && nextSeats[c].control !== 'empty'
-  );
   let nextPhase: GamePhase = 'waiting_roll';
   let nextTurnIndex = state.turnIndex;
   let nextConsecutiveSixes = diceValue === 6 ? state.consecutiveSixes : 0;
+  let bonusRoll = false;
 
-  if (unfinished.length <= 1) {
-    if (unfinished.length === 1) {
-      const lastColor = unfinished[0];
-      nextSeats[lastColor].finishRank = nextWinners.length + 1;
-      nextWinners.push(lastColor);
+  if (state.teamMode) {
+    const partnerColor = getPartnerColor(pawnColor);
+    const teamFinished = allHome && hasAllPawnsHome(nextSeats[partnerColor]);
+    if (teamFinished) {
+      const otherTeam = state.activeColors.filter(
+        (c) => !areTeammates(c, pawnColor)
+      );
+      nextSeats[pawnColor].finishRank = 1;
+      nextSeats[partnerColor].finishRank = 1;
+      for (const oc of otherTeam) {
+        nextSeats[oc].finishRank = 2;
+      }
+      nextWinners = [pawnColor, partnerColor, ...otherTeam];
+      nextPhase = 'finished';
+    } else {
+      bonusRoll = diceValue === 6 || captured.length > 0 || reachedHome;
+      if (!bonusRoll) {
+        const tempState: LudoGameState = { ...state, seats: nextSeats };
+        nextTurnIndex = advanceTurnIndex(tempState);
+        nextConsecutiveSixes = 0;
+      }
     }
-    nextPhase = 'finished';
-  } else if (!bonusRoll) {
-    const tempState: LudoGameState = { ...state, seats: nextSeats };
-    nextTurnIndex = advanceTurnIndex(tempState);
-    nextConsecutiveSixes = 0;
+  } else {
+    if (allHome && nextSeats[pawnColor].finishRank === null) {
+      nextSeats[pawnColor].finishRank = nextWinners.length + 1;
+      nextWinners.push(pawnColor);
+    }
+
+    bonusRoll = !allHome && (diceValue === 6 || captured.length > 0 || reachedHome);
+
+    const unfinished = state.activeColors.filter(
+      (c) => nextSeats[c].finishRank === null && nextSeats[c].control !== 'empty'
+    );
+
+    if (unfinished.length <= 1) {
+      if (unfinished.length === 1) {
+        const lastColor = unfinished[0];
+        nextSeats[lastColor].finishRank = nextWinners.length + 1;
+        nextWinners.push(lastColor);
+      }
+      nextPhase = 'finished';
+    } else if (!bonusRoll) {
+      const tempState: LudoGameState = { ...state, seats: nextSeats };
+      nextTurnIndex = advanceTurnIndex(tempState);
+      nextConsecutiveSixes = 0;
+    }
   }
 
   const move: MoveRecord = {
     id: nextMoveId++,
-    color,
+    color: pawnColor,
     pawnId,
     fromProgress,
     toProgress,
@@ -477,13 +574,15 @@ export function applyPawnMove(
   const nextColor = state.activeColors[nextTurnIndex];
   let statusBanner = `${PLAYER_VISUALS[nextColor].label} to roll`;
   if (nextPhase === 'finished') {
-    statusBanner = `${PLAYER_VISUALS[nextWinners[0]].label} wins the match!`;
+    statusBanner = state.teamMode
+      ? `${state.seats[nextWinners[0]].name} & ${state.seats[nextWinners[1]].name} win!`
+      : `${PLAYER_VISUALS[nextWinners[0]].label} wins the match!`;
   } else if (captured.length > 0) {
-    statusBanner = `${PLAYER_VISUALS[color].label} captured! Bonus roll`;
+    statusBanner = `${PLAYER_VISUALS[turnColor].label} captured! Bonus roll`;
   } else if (reachedHome) {
-    statusBanner = `${PLAYER_VISUALS[color].label} reached Home! Bonus roll`;
+    statusBanner = `${PLAYER_VISUALS[pawnColor].label} reached Home! Bonus roll`;
   } else if (bonusRoll) {
-    statusBanner = `${PLAYER_VISUALS[color].label} rolled 6 · Bonus roll`;
+    statusBanner = `${PLAYER_VISUALS[turnColor].label} rolled 6 · Bonus roll`;
   }
 
   return {

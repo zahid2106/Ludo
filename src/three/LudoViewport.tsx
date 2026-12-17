@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   COLOR_ORDER,
   PLAYER_VISUALS,
-  getCurrentTurnColor,
+  getActivePawnColor,
   getPawnGridCoord,
   gridToWorldXZ,
 } from '../game/ludoEngine.ts';
@@ -380,14 +380,14 @@ export function LudoViewport({
         pawnId?: number;
       };
       const st = stateRef.current;
-      const turnColor = getCurrentTurnColor(st);
+      const pawnColor = getActivePawnColor(st);
 
       if (hitData.kind === 'dice' && st.phase === 'waiting_roll') {
         onRollRef.current();
       } else if (
         hitData.kind === 'pawn' &&
         st.phase === 'selecting_move' &&
-        hitData.color === turnColor &&
+        hitData.color === pawnColor &&
         typeof hitData.pawnId === 'number' &&
         st.legalPawnIds.includes(hitData.pawnId)
       ) {
@@ -410,7 +410,7 @@ export function LudoViewport({
       raycaster.setFromCamera(pointerNDC, camera);
       const hits = raycaster.intersectObjects(clickableMeshes, false);
       const st = stateRef.current;
-      const turnColor = getCurrentTurnColor(st);
+      const pawnColor = getActivePawnColor(st);
 
       let nextHover: string | null = null;
       if (hits.length > 0) {
@@ -424,7 +424,7 @@ export function LudoViewport({
         } else if (
           hitData.kind === 'pawn' &&
           st.phase === 'selecting_move' &&
-          hitData.color === turnColor &&
+          hitData.color === pawnColor &&
           typeof hitData.pawnId === 'number' &&
           st.legalPawnIds.includes(hitData.pawnId)
         ) {
@@ -561,11 +561,16 @@ export function LudoViewport({
 
         if (waypoints.length > 0) {
           const reachesHome = move.toProgress === 56;
-          const curSeat = stateRef.current.seats[move.color];
+          const curState = stateRef.current;
+          const curSeat = curState.seats[move.color];
+          const isMatchFinished =
+            curState.phase === 'finished' && reachesHome;
           const isAllFour =
-            Boolean(move.allFourHome) ||
-            (reachesHome &&
-              Boolean(curSeat?.pawns.every((p) => p.progress === 56)));
+            isMatchFinished ||
+            (!curState.teamMode &&
+              (Boolean(move.allFourHome) ||
+                (reachesHome &&
+                  Boolean(curSeat?.pawns.every((p) => p.progress === 56)))));
 
           activeHops.set(moveKey, {
             key: moveKey,
@@ -850,7 +855,7 @@ export function LudoViewport({
       }
 
       // Advance Pawn Hops & Resting Placement
-      const turnColor = getCurrentTurnColor(st);
+      const activePawnColor = getActivePawnColor(st);
       for (const color of COLOR_ORDER) {
         const seat = st.seats[color];
         if (!st.activeColors.includes(color) || seat.control === 'empty') continue;
@@ -865,7 +870,7 @@ export function LudoViewport({
             !titleScreenRef.current &&
             canInteractRef.current &&
             st.phase === 'selecting_move' &&
-            color === turnColor &&
+            color === activePawnColor &&
             st.legalPawnIds.includes(id) &&
             !hop;
 

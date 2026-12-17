@@ -54,6 +54,7 @@ export interface LudoGameState {
   lastMove: MoveRecord | null;
   statusBanner: string;
   rollNonce: number; // increments every roll so 3D dice always triggers fresh spin
+  teamMode?: boolean; // 2v2 Partner Mode: Red+Yellow vs Green+Blue (4 physical friends only)
 }
 
 export interface RoomSummary {

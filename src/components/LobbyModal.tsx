@@ -1,6 +1,19 @@
-import { Bot, Play, Radio, RefreshCw, User, Wifi, X } from 'lucide-react';
+import {
+  Bot,
+  HeadphoneOff,
+  Headphones,
+  Mic,
+  MicOff,
+  Play,
+  Radio,
+  RefreshCw,
+  Shield,
+  User,
+  Wifi,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { PLAYER_VISUALS } from '../game/ludoEngine.ts';
+import { PLAYER_VISUALS, getTeamNumber } from '../game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor, RoomSummary } from '../game/types.ts';
 import { formatRoomName, type DiscoveredNearbyRoom } from '../network/nearbyBridge.ts';
 
@@ -13,12 +26,17 @@ interface LobbyModalProps {
   nearbyRooms: DiscoveredNearbyRoom[];
   isDiscovering: boolean;
   isConnecting: boolean;
+  voiceMicOn: boolean;
+  voiceSpeakerOn: boolean;
+  onToggleVoiceMic: () => void;
+  onToggleVoiceSpeaker: () => void;
   onStartDiscovery: () => void;
   onStopDiscovery: () => void;
   onCreateRoom: (playerName: string, playerCount: 2 | 3 | 4, fillWithBots: boolean) => void;
   onJoinNearbyRoom: (endpointId: string, playerName: string) => void;
   onJoinRoom: (roomCode: string, playerName: string) => void;
   onToggleBot: (color: PlayerColor) => void;
+  onToggleTeamMode: () => void;
   onStartMatch: () => void;
   onLeaveRoom: () => void;
   onOpenAndroidSettings?: (target: 'wifi' | 'bluetooth' | 'location' | 'app') => void;
@@ -35,12 +53,17 @@ export function LobbyModal({
   nearbyRooms,
   isDiscovering,
   isConnecting,
+  voiceMicOn,
+  voiceSpeakerOn,
+  onToggleVoiceMic,
+  onToggleVoiceSpeaker,
   onStartDiscovery,
   onStopDiscovery,
   onCreateRoom,
   onJoinNearbyRoom,
   onJoinRoom,
   onToggleBot,
+  onToggleTeamMode,
   onStartMatch,
   onLeaveRoom,
   onOpenAndroidSettings,
@@ -410,118 +433,244 @@ export function LobbyModal({
             </>
           ) : (
             /* Inside Room Lobby */
-            <div className="space-y-4">
-              <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-[#111317] border border-white/10">
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold text-stone-100 truncate">
-                    {activeRoomTitle}
-                  </div>
-                  <div className="font-mono-num text-base font-bold tracking-widest text-amber-400">
-                    Code {roomState.roomCode}
-                  </div>
-                </div>
-                {yourColor && (
-                  <div className="text-right shrink-0">
-                    <div className="text-xs text-stone-400">Your Colour Seat</div>
-                    <div className="flex items-center justify-end gap-2 mt-0.5">
-                      <span
-                        className="w-3 h-3 rounded-full inline-block"
-                        style={{ backgroundColor: PLAYER_VISUALS[yourColor].hex }}
-                      />
-                      <span className="text-sm font-semibold text-stone-100">
-                        {PLAYER_VISUALS[yourColor].label}
-                      </span>
+            (() => {
+              const anyBot = roomState.activeColors.some(
+                (c) => roomState.seats[c].control === 'bot'
+              );
+              const allFourPhysical =
+                roomState.activeColors.length === 4 &&
+                roomState.activeColors.every(
+                  (c) =>
+                    roomState.seats[c].control === 'human' &&
+                    roomState.seats[c].playerToken !== null
+                );
+
+              return (
+                <div className="space-y-4 max-h-[75vh] overflow-y-auto modal-scroll pr-0.5">
+                  <div className="flex items-center justify-between px-4 py-3 rounded-lg bg-[#111317] border border-white/10">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-stone-100 truncate">
+                        {activeRoomTitle}
+                      </div>
+                      <div className="font-mono-num text-base font-bold tracking-widest text-amber-400">
+                        Code {roomState.roomCode}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Seats */}
-              <div className="space-y-2">
-                {roomState.activeColors.map((color) => {
-                  const seat = roomState.seats[color];
-                  const vis = PLAYER_VISUALS[color];
-                  const canToggleBot =
-                    isHost &&
-                    roomState.phase === 'lobby' &&
-                    !seat.isHost &&
-                    seat.playerToken === null;
-
-                  return (
-                    <div
-                      key={color}
-                      className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full shrink-0"
-                          style={{ backgroundColor: vis.hex }}
-                        />
-                        <div className="min-w-0">
-                          <div className="text-sm font-medium text-stone-100 truncate">
-                            {seat.name}
-                          </div>
-                          <div className="text-xs text-stone-400">
-                            {vis.label}
-                            {seat.isHost ? ' · Host' : ''}
-                            {seat.control === 'bot'
-                              ? ' · AI Bot'
-                              : seat.connected
-                              ? ' · Connected'
-                              : seat.playerToken
-                              ? ' · Reserved (Rejoinable)'
-                              : ' · Open Seat'}
-                          </div>
+                    {yourColor && (
+                      <div className="text-right shrink-0">
+                        <div className="text-xs text-stone-400">Your Colour Seat</div>
+                        <div className="flex items-center justify-end gap-2 mt-0.5">
+                          <span
+                            className="w-3 h-3 rounded-full inline-block"
+                            style={{ backgroundColor: PLAYER_VISUALS[yourColor].hex }}
+                          />
+                          <span className="text-sm font-semibold text-stone-100">
+                            {PLAYER_VISUALS[yourColor].label}
+                          </span>
                         </div>
                       </div>
-                      {canToggleBot ? (
-                        <button
-                          type="button"
-                          onClick={() => onToggleBot(color)}
-                          className="px-2.5 py-1.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-md flex items-center gap-1.5 cursor-pointer shrink-0"
-                        >
-                          {seat.control === 'bot' ? (
-                            <>
-                              <Bot className="w-3.5 h-3.5 text-amber-400" />
-                              Bot
-                            </>
-                          ) : (
-                            <>
-                              <User className="w-3.5 h-3.5 text-stone-300" />
-                              Human
-                            </>
-                          )}
-                        </button>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={onLeaveRoom}
-                  className="px-4 py-2.5 text-xs font-medium text-stone-300 bg-white/8 hover:bg-white/14 rounded-lg transition-colors cursor-pointer"
-                >
-                  Leave Room
-                </button>
-                {isHost && roomState.phase === 'lobby' ? (
-                  <button
-                    type="button"
-                    onClick={onStartMatch}
-                    className="flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Play className="w-4 h-4" />
-                    Start Match (Open Seats Become Bots)
-                  </button>
-                ) : (
-                  <div className="text-xs text-stone-400">
-                    Waiting for host to start...
+                    )}
                   </div>
-                )}
-              </div>
-            </div>
+
+                  {/* Live Voice Chat Controls */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onToggleVoiceMic}
+                      className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        voiceMicOn
+                          ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                          : 'bg-[#111317] border-white/12 text-stone-300 hover:border-white/25'
+                      }`}
+                    >
+                      {voiceMicOn ? (
+                        <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <MicOff className="w-3.5 h-3.5 text-stone-400" />
+                      )}
+                      {voiceMicOn ? 'Mic ON' : 'Mic OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleVoiceSpeaker}
+                      className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                        voiceSpeakerOn
+                          ? 'bg-amber-500/18 border-amber-400/70 text-amber-200'
+                          : 'bg-[#111317] border-white/12 text-stone-400 hover:border-white/25'
+                      }`}
+                    >
+                      {voiceSpeakerOn ? (
+                        <Headphones className="w-3.5 h-3.5 text-amber-400" />
+                      ) : (
+                        <HeadphoneOff className="w-3.5 h-3.5 text-stone-500" />
+                      )}
+                      {voiceSpeakerOn ? 'Speaker ON' : 'Speaker OFF'}
+                    </button>
+                  </div>
+
+                  {/* Pre-game 2v2 Team Mode (ONLY for 4 physical friends, zero bots) */}
+                  {roomState.phase === 'lobby' &&
+                    roomState.activeColors.length === 4 &&
+                    !anyBot && (
+                      <div className="px-3.5 py-3 rounded-lg bg-[#111317] border border-white/12 space-y-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Shield className="w-4 h-4 text-amber-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-stone-100">
+                                2v2 Team Mode (Red+Yellow vs Green+Blue)
+                              </div>
+                              <div className="text-[11px] text-stone-400">
+                                {allFourPhysical
+                                  ? 'Finished partner shares dice rolls with teammate'
+                                  : 'Unlocks when 4 physical friends join (no bots)'}
+                              </div>
+                            </div>
+                          </div>
+                          {isHost ? (
+                            <button
+                              type="button"
+                              disabled={!allFourPhysical}
+                              onClick={onToggleTeamMode}
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
+                                !allFourPhysical
+                                  ? 'bg-white/5 border-white/10 text-stone-500 cursor-not-allowed'
+                                  : roomState.teamMode
+                                  ? 'bg-amber-500 border-amber-300 text-stone-950 cursor-pointer'
+                                  : 'bg-white/10 border-white/15 text-stone-200 hover:bg-white/15 cursor-pointer'
+                              }`}
+                            >
+                              {roomState.teamMode ? '2v2 ON' : 'Enable 2v2'}
+                            </button>
+                          ) : (
+                            <span
+                              className={`px-2.5 py-1 rounded text-[11px] font-semibold shrink-0 ${
+                                roomState.teamMode
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50'
+                                  : 'bg-white/5 text-stone-400'
+                              }`}
+                            >
+                              {roomState.teamMode ? '2v2 ON' : 'Solo 4P'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                  {/* Seats */}
+                  <div className="space-y-2">
+                    {roomState.activeColors.map((color) => {
+                      const seat = roomState.seats[color];
+                      const vis = PLAYER_VISUALS[color];
+                      const teamNum = getTeamNumber(color);
+                      const canToggleBot =
+                        isHost &&
+                        roomState.phase === 'lobby' &&
+                        !seat.isHost &&
+                        seat.playerToken === null;
+
+                      return (
+                        <div
+                          key={color}
+                          className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full shrink-0"
+                              style={{ backgroundColor: vis.hex }}
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-sm font-medium text-stone-100 truncate">
+                                  {seat.name}
+                                </span>
+                                {roomState.teamMode && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                                      teamNum === 1
+                                        ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+                                        : 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
+                                    }`}
+                                  >
+                                    Team {teamNum}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-stone-400">
+                                {vis.label}
+                                {seat.isHost ? ' · Host' : ''}
+                                {seat.control === 'bot'
+                                  ? ' · AI Bot'
+                                  : seat.connected
+                                  ? ' · Connected'
+                                  : seat.playerToken
+                                  ? ' · Reserved (Rejoinable)'
+                                  : ' · Open Seat'}
+                              </div>
+                            </div>
+                          </div>
+                          {canToggleBot ? (
+                            <button
+                              type="button"
+                              onClick={() => onToggleBot(color)}
+                              className="px-2.5 py-1.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-md flex items-center gap-1.5 cursor-pointer shrink-0"
+                            >
+                              {seat.control === 'bot' ? (
+                                <>
+                                  <Bot className="w-3.5 h-3.5 text-amber-400" />
+                                  Bot
+                                </>
+                              ) : (
+                                <>
+                                  <User className="w-3.5 h-3.5 text-stone-300" />
+                                  Human
+                                </>
+                              )}
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={onLeaveRoom}
+                      className="px-4 py-2.5 text-xs font-medium text-stone-300 bg-white/8 hover:bg-white/14 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Leave Room
+                    </button>
+                    {isHost && roomState.phase === 'lobby' ? (
+                      <button
+                        type="button"
+                        onClick={onStartMatch}
+                        className="flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Play className="w-4 h-4" />
+                        {roomState.teamMode
+                          ? 'Start 2v2 Team Match'
+                          : allFourPhysical
+                          ? 'Start Match'
+                          : 'Start Match (Open Seats Become Bots)'}
+                      </button>
+                    ) : roomState.phase === 'lobby' ? (
+                      <div className="text-xs text-stone-400">
+                        Waiting for host to start...
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors cursor-pointer"
+                      >
+                        Back to Board
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           )}
         </div>
       </div>
