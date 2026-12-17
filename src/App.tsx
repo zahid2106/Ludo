@@ -18,7 +18,14 @@ import {
   VolumeX,
   Wifi,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import royalLudoLogo from './assets/images/royal_ludo_4v4_logo_1797440251832.jpg';
 import { LobbyModal } from './components/LobbyModal.tsx';
 import {
@@ -51,6 +58,26 @@ interface ActiveReaction {
   color: PlayerColor;
   senderName: string;
   emoji: string;
+}
+
+const INTRO_IMAGE_SRC = '/assets/aistudio/file_00000000b9c08211b2d3be84ccd8ffd6_eb64b198.png';
+
+interface MenuOrigin {
+  dx: number;
+  dy: number;
+}
+
+function getMenuOriginOffset(el: HTMLElement | null | undefined): MenuOrigin {
+  if (!el || typeof window === 'undefined') {
+    return { dx: 0, dy: 24 };
+  }
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  return {
+    dx: Math.round(cx - window.innerWidth / 2),
+    dy: Math.round(cy - window.innerHeight / 2),
+  };
 }
 
 function getOrCreatePlayerToken(): string {
@@ -156,24 +183,137 @@ export default function App() {
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
 
-  // UI overlays & preferences
+  // 3-second intro landing page (soft in + soft out)
+  const [showIntro, setShowIntro] = useState(true);
+  const [introLeaving, setIntroLeaving] = useState(false);
+
+  // UI overlays, motion origins & preferences
   const [passPlayTeamMode, setPassPlayTeamMode] = useState(false);
   const [voiceMicOn, setVoiceMicOn] = useState(false);
   const [voiceSpeakerOn, setVoiceSpeakerOn] = useState(true); // Call-style Loudspeaker ON by default
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const webVoiceRef = useRef<WebVoiceChat | null>(null);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
+  const [reactionClosing, setReactionClosing] = useState(false);
+  const [reactionTrayOrigin, setReactionTrayOrigin] = useState<{
+    dx: number;
+    originX: number;
+  }>({ dx: 48, originX: 82 });
   const [activeReactions, setActiveReactions] = useState<ActiveReaction[]>([]);
   const reactionIdRef = useRef(1);
   const lastReactionSentRef = useRef(0);
   const [showLobby, setShowLobby] = useState(false);
+  const [lobbyClosing, setLobbyClosing] = useState(false);
+  const [lobbyOrigin, setLobbyOrigin] = useState<MenuOrigin>({ dx: 0, dy: 24 });
   const [showPause, setShowPause] = useState(false);
+  const [pauseClosing, setPauseClosing] = useState(false);
+  const [pauseOrigin, setPauseOrigin] = useState<MenuOrigin>({ dx: -140, dy: -260 });
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraResetNonce, setCameraResetNonce] = useState(0);
   const [homeToast, setHomeToast] = useState<{ color: PlayerColor; name: string } | null>(null);
   const [showVictoryModal, setShowVictoryModal] = useState(false);
+  const [victoryOrigin, setVictoryOrigin] = useState<MenuOrigin>({ dx: 0, dy: 0 });
   const lastCelebratedMoveRef = useRef<number>(0);
+  const closeTimersRef = useRef<{
+    introOut?: number;
+    introDone?: number;
+    lobby?: number;
+    pause?: number;
+    reaction?: number;
+  }>({});
+
+  const dismissIntroSoftly = useCallback(() => {
+    if (!showIntro || introLeaving) return;
+    window.clearTimeout(closeTimersRef.current.introOut);
+    window.clearTimeout(closeTimersRef.current.introDone);
+    setIntroLeaving(true);
+    closeTimersRef.current.introDone = window.setTimeout(() => {
+      setShowIntro(false);
+    }, 300);
+  }, [showIntro, introLeaving]);
+
+  useEffect(() => {
+    const timers = closeTimersRef.current;
+    timers.introOut = window.setTimeout(() => {
+      setIntroLeaving(true);
+    }, 2700);
+    timers.introDone = window.setTimeout(() => {
+      setShowIntro(false);
+    }, 3000);
+    return () => {
+      window.clearTimeout(timers.introOut);
+      window.clearTimeout(timers.introDone);
+      window.clearTimeout(timers.lobby);
+      window.clearTimeout(timers.pause);
+      window.clearTimeout(timers.reaction);
+    };
+  }, []);
+
+  const openLobbyFrom = useCallback((el?: HTMLElement | null) => {
+    window.clearTimeout(closeTimersRef.current.lobby);
+    setLobbyClosing(false);
+    if (el) setLobbyOrigin(getMenuOriginOffset(el));
+    setLanError(null);
+    setShowLobby(true);
+  }, []);
+
+  const closeLobbySmooth = useCallback((afterClose?: () => void) => {
+    window.clearTimeout(closeTimersRef.current.lobby);
+    setLobbyClosing(true);
+    closeTimersRef.current.lobby = window.setTimeout(() => {
+      setShowLobby(false);
+      setLobbyClosing(false);
+      afterClose?.();
+    }, 190);
+  }, []);
+
+  const openPauseFrom = useCallback((el?: HTMLElement | null) => {
+    window.clearTimeout(closeTimersRef.current.pause);
+    setPauseClosing(false);
+    if (el) setPauseOrigin(getMenuOriginOffset(el));
+    setShowPause(true);
+  }, []);
+
+  const closePauseSmooth = useCallback((afterClose?: () => void) => {
+    window.clearTimeout(closeTimersRef.current.pause);
+    setPauseClosing(true);
+    closeTimersRef.current.pause = window.setTimeout(() => {
+      setShowPause(false);
+      setPauseClosing(false);
+      afterClose?.();
+    }, 190);
+  }, []);
+
+  const closeReactionPickerSmooth = useCallback(() => {
+    if (!showReactionPicker) return;
+    window.clearTimeout(closeTimersRef.current.reaction);
+    setReactionClosing(true);
+    closeTimersRef.current.reaction = window.setTimeout(() => {
+      setShowReactionPicker(false);
+      setReactionClosing(false);
+    }, 170);
+  }, [showReactionPicker]);
+
+  const toggleReactionPickerFrom = useCallback(
+    (el?: HTMLElement | null) => {
+      if (showReactionPicker && !reactionClosing) {
+        closeReactionPickerSmooth();
+        return;
+      }
+      window.clearTimeout(closeTimersRef.current.reaction);
+      setReactionClosing(false);
+      if (el && typeof window !== 'undefined') {
+        const rect = el.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const dx = Math.round(cx - window.innerWidth / 2);
+        const pct = Math.max(12, Math.min(88, Math.round((cx / window.innerWidth) * 100)));
+        setReactionTrayOrigin({ dx, originX: pct });
+      }
+      setShowReactionPicker(true);
+    },
+    [showReactionPicker, reactionClosing, closeReactionPickerSmooth]
+  );
 
   const playerToken = useMemo(() => getOrCreatePlayerToken(), []);
 
@@ -218,6 +358,7 @@ export default function App() {
     if (screen === 'playing' && activeState.phase === 'finished') {
       setShowVictoryModal(false);
       const timer = window.setTimeout(() => {
+        setVictoryOrigin({ dx: 0, dy: 0 });
         setShowVictoryModal(true);
       }, 4200);
       return () => window.clearTimeout(timer);
@@ -526,9 +667,21 @@ export default function App() {
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (showIntro) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+          e.preventDefault();
+          dismissIntroSoftly();
+        }
+        return;
+      }
+
       if (showLobby) {
         if (e.key === 'Escape') {
-          setShowLobby(false);
+          closeLobbySmooth(() => {
+            if (!lanState) {
+              handleStopDiscovery();
+            }
+          });
         }
         return;
       }
@@ -542,7 +695,11 @@ export default function App() {
       }
 
       if (e.key === 'Escape') {
-        setShowPause((p) => !p);
+        if (showPause) {
+          closePauseSmooth();
+        } else {
+          openPauseFrom();
+        }
         return;
       }
 
@@ -567,10 +724,17 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    showIntro,
+    dismissIntroSoftly,
     screen,
     mode,
     playerCount,
     showLobby,
+    lanState,
+    showPause,
+    openPauseFrom,
+    closePauseSmooth,
+    closeLobbySmooth,
     canLocalInteract,
     activeState.phase,
     activeState.legalPawnIds,
@@ -719,7 +883,7 @@ export default function App() {
       lastReactionSentRef.current = now;
 
       soundEngine.unlock();
-      setShowReactionPicker(false);
+      closeReactionPickerSmooth();
 
       if (mode === 'lan_room') {
         if (isNativeNearby) {
@@ -835,7 +999,7 @@ export default function App() {
                 type="button"
                 onClick={handleToggleMute}
                 aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-                className="p-2.5 rounded-full bg-[#1C122D]/90 border border-white/15 text-stone-200 hover:text-white transition-colors cursor-pointer"
+                className="ui-press p-2.5 rounded-full bg-[#1C122D]/90 border border-white/15 text-stone-200 hover:text-white cursor-pointer"
               >
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
@@ -843,7 +1007,7 @@ export default function App() {
           </div>
 
           {/* Left/Bottom Hero Lockup leaving live 3D board clearly visible */}
-          <div className="w-full max-w-md space-y-4 pointer-events-auto mt-auto md:my-auto">
+          <div className="ui-soft-rise w-full max-w-md space-y-4 pointer-events-auto mt-auto md:my-auto">
             {/* Royal Ludo 3D Custom Logo & Title Lockup */}
             <div className="space-y-2">
               <div className="flex items-center gap-3.5">
@@ -869,7 +1033,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMode('solo')}
-                  className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`ui-press flex-1 py-2 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
                     mode === 'solo'
                       ? 'bg-white/14 text-white'
                       : 'text-stone-400 hover:text-stone-200'
@@ -880,7 +1044,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setMode('pass_and_play')}
-                  className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`ui-press flex-1 py-2 text-xs font-medium rounded-md cursor-pointer whitespace-nowrap ${
                     mode === 'pass_and_play'
                       ? 'bg-white/14 text-white'
                       : 'text-stone-400 hover:text-stone-200'
@@ -893,12 +1057,13 @@ export default function App() {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-stone-300">Players</span>
                 <div className="flex items-center gap-1.5">
-                  {([2, 3, 4] as const).map((cnt) => (
+                  {([2, 3, 4] as const).map((cnt, idx) => (
                     <button
                       key={cnt}
                       type="button"
                       onClick={() => setPlayerCount(cnt)}
-                      className={`px-3.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer tabular-nums ${
+                      style={{ animationDelay: `${idx * 30}ms` }}
+                      className={`ui-press ui-stagger-item px-3.5 py-1.5 text-xs font-medium rounded-md border cursor-pointer tabular-nums ${
                         playerCount === cnt
                           ? 'bg-amber-500/25 border-amber-400 text-amber-200'
                           : 'bg-[#130C20] border-white/12 text-stone-300 hover:border-white/25'
@@ -914,7 +1079,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setPassPlayTeamMode((v) => !v)}
-                  className={`w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                  className={`ui-press ui-soft-rise w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 cursor-pointer ${
                     passPlayTeamMode
                       ? 'bg-amber-500/18 border-amber-400/75 text-amber-200'
                       : 'bg-[#130C20] border-white/12 text-stone-300 hover:border-white/25'
@@ -951,18 +1116,15 @@ export default function App() {
                     playerCount
                   )
                 }
-                className="w-full py-3 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors cursor-pointer"
+                className="ui-press w-full py-3 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
               >
                 Start Match
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setLanError(null);
-                  setShowLobby(true);
-                }}
-                className="w-full py-2.5 text-xs font-medium bg-[#130C20] hover:bg-white/10 text-stone-200 border border-white/12 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                onClick={(e) => openLobbyFrom(e.currentTarget)}
+                className="ui-press w-full py-2.5 text-xs font-medium bg-[#130C20] hover:bg-white/10 text-stone-200 border border-white/12 rounded-lg flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Wifi className="w-3.5 h-3.5 text-amber-400" />
                 Host or Join Wi-Fi / Hotspot Room
@@ -979,7 +1141,7 @@ export default function App() {
 
       {/* PLAYING HUD OVERLAY (Reference-Inspired Mobile Ludo Layout) */}
       {screen === 'playing' && (
-        <div className="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between px-3 md:px-5 hud-safe-top hud-safe-bottom">
+        <div className="ui-soft-rise absolute inset-0 z-10 pointer-events-none flex flex-col justify-between px-3 md:px-5 hud-safe-top hud-safe-bottom">
           {/* TOP ZONE: Circular Menu Controls + Match Status + Opponent Cards Above Board */}
           <div className="space-y-2.5">
             {/* Row 1: Top Controls (Status banner pill removed) */}
@@ -987,9 +1149,9 @@ export default function App() {
               <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setShowPause(true)}
+                  onClick={(e) => openPauseFrom(e.currentTarget)}
                   aria-label="Pause or Menu"
-                  className="w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-100 hover:border-amber-400/70 flex items-center justify-center transition-colors cursor-pointer shadow"
+                  className="ui-press w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-100 hover:border-amber-400/70 flex items-center justify-center cursor-pointer shadow"
                 >
                   <Menu className="w-4 h-4" />
                 </button>
@@ -997,7 +1159,7 @@ export default function App() {
                   type="button"
                   onClick={handleToggleMute}
                   aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-                  className="w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white flex items-center justify-center transition-colors cursor-pointer shadow"
+                  className="ui-press w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white flex items-center justify-center cursor-pointer shadow"
                 >
                   {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
@@ -1008,7 +1170,7 @@ export default function App() {
                       onClick={() => void handleToggleVoiceMic()}
                       aria-label={voiceMicOn ? 'Turn Mic Off' : 'Turn Mic On'}
                       title={voiceMicOn ? 'Mic ON' : 'Mic OFF'}
-                      className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
+                      className={`ui-press w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shadow ${
                         voiceMicOn
                           ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                           : 'bg-[#1C122D]/90 border-white/20 text-stone-300 hover:text-white'
@@ -1033,7 +1195,7 @@ export default function App() {
                           ? 'Earpiece Mode'
                           : 'Loudspeaker OFF'
                       }
-                      className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
+                      className={`ui-press w-10 h-10 rounded-full border flex items-center justify-center cursor-pointer shadow ${
                         voiceSpeakerOn
                           ? 'bg-amber-500/25 border-amber-400 text-amber-200'
                           : 'bg-[#1C122D]/90 border-white/20 text-stone-400 hover:text-white'
@@ -1059,9 +1221,9 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setShowPause(true)}
+                onClick={(e) => openPauseFrom(e.currentTarget)}
                 aria-label="Pause"
-                className="hidden sm:flex pointer-events-auto w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white items-center justify-center transition-colors cursor-pointer shadow"
+                className="ui-press hidden sm:flex pointer-events-auto w-9 h-9 rounded-full bg-[#1C122D]/90 border border-white/20 text-stone-200 hover:text-white items-center justify-center cursor-pointer shadow"
               >
                 <Pause className="w-4 h-4" />
               </button>
@@ -1070,7 +1232,7 @@ export default function App() {
             {/* Row 2: Human Opponent Seat Badges Above Board (Bot bars & token counts hidden) */}
             {humanOpponentColors.length > 0 && (
               <div className="flex items-center justify-center gap-2 flex-wrap">
-                {humanOpponentColors.map((c) => {
+                {humanOpponentColors.map((c, idx) => {
                   const seat = activeState.seats[c];
                   const vis = PLAYER_VISUALS[c];
                   const isTurn =
@@ -1084,8 +1246,9 @@ export default function App() {
                   return (
                     <div
                       key={c}
-                      className="relative pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-all min-w-0 shadow-md"
+                      className="ui-stagger-item relative pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-[border-color,box-shadow] duration-200 ease-out min-w-0 shadow-md"
                       style={{
+                        animationDelay: `${idx * 35}ms`,
                         borderColor: isTurn ? vis.hex : 'rgba(255,255,255,0.14)',
                         boxShadow: isTurn ? `0 0 12px ${vis.hex}55` : undefined,
                       }}
@@ -1154,17 +1317,26 @@ export default function App() {
             {/* Quick-Tap Emoji Reaction Tray */}
             {showReactionPicker && (
               <div
-                className="pointer-events-auto max-w-[calc(100vw-24px)] flex items-center justify-center gap-0.5 sm:gap-1 px-2 py-1.5 rounded-2xl bg-[#1C122D]/95 border border-white/15 shadow-2xl backdrop-blur-md"
+                style={
+                  {
+                    '--tray-dx': `${reactionTrayOrigin.dx}px`,
+                    '--tray-origin-x': `${reactionTrayOrigin.originX}%`,
+                  } as CSSProperties
+                }
+                className={`${
+                  reactionClosing ? 'ui-tray-close pointer-events-none' : 'ui-tray-open pointer-events-auto'
+                } max-w-[calc(100vw-24px)] flex items-center justify-center gap-0.5 sm:gap-1 px-2 py-1.5 rounded-2xl bg-[#1C122D]/95 border border-white/15 shadow-2xl backdrop-blur-md`}
                 role="toolbar"
                 aria-label="Emoji reactions"
               >
-                {REACTION_EMOJIS.map((emoji) => (
+                {REACTION_EMOJIS.map((emoji, idx) => (
                   <button
                     key={emoji}
                     type="button"
                     onClick={() => handleSendReaction(emoji)}
                     aria-label={`Send ${emoji} reaction`}
-                    className="min-w-[38px] sm:min-w-[42px] min-h-[42px] rounded-xl text-xl flex items-center justify-center hover:bg-white/12 active:scale-90 transition-transform cursor-pointer"
+                    style={{ animationDelay: `${idx * 22}ms` }}
+                    className="ui-press ui-stagger-item min-w-[38px] sm:min-w-[42px] min-h-[42px] rounded-xl text-xl flex items-center justify-center hover:bg-white/12 cursor-pointer"
                   >
                     {emoji}
                   </button>
@@ -1173,12 +1345,12 @@ export default function App() {
             )}
 
             {dockCollapsed && (
-              <div className="pointer-events-auto flex items-center gap-2">
+              <div className="ui-soft-rise pointer-events-auto flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowReactionPicker((v) => !v)}
+                  onClick={(e) => toggleReactionPickerFrom(e.currentTarget)}
                   aria-label="Toggle emoji reactions"
-                  className={`min-h-[40px] px-3 py-1.5 text-xs font-medium border rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg ${
+                  className={`ui-press min-h-[40px] px-3 py-1.5 text-xs font-medium border rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg ${
                     showReactionPicker
                       ? 'bg-amber-500/25 border-amber-400 text-amber-200'
                       : 'bg-[#1C122D]/92 border-white/15 text-stone-200'
@@ -1190,7 +1362,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDockCollapsed(false)}
-                  className="min-h-[40px] px-3.5 py-1.5 text-xs font-medium text-stone-200 bg-[#1C122D]/92 border border-white/15 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg"
+                  className="ui-press min-h-[40px] px-3.5 py-1.5 text-xs font-medium text-stone-200 bg-[#1C122D]/92 border border-white/15 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg"
                 >
                   <ChevronUp className="w-3.5 h-3.5" />
                   Show Controls
@@ -1199,15 +1371,15 @@ export default function App() {
             )}
 
             {!dockCollapsed && (
-              <div className="pointer-events-auto w-full max-w-md bg-[#1C122D]/95 border border-white/15 rounded-2xl p-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5 shadow-2xl">
+              <div className="ui-soft-rise pointer-events-auto w-full max-w-md bg-[#1C122D]/95 border border-white/15 rounded-2xl p-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5 shadow-2xl">
                 {/* Large Tall Tactile Dice Roll Button (Player card removed) */}
                 <button
                   type="button"
                   onClick={handleRollDice}
                   disabled={!canRollNow}
-                  className={`flex-1 min-w-0 min-h-[72px] sm:min-h-[78px] flex items-center justify-center gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-3 rounded-2xl border-2 transition-all ${
+                  className={`ui-press flex-1 min-w-0 min-h-[72px] sm:min-h-[78px] flex items-center justify-center gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-3 rounded-2xl border-2 ${
                     canRollNow
-                      ? 'bg-amber-500 hover:bg-amber-400 active:scale-[0.98] border-amber-200 text-stone-950 cursor-pointer shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
+                      ? 'bg-amber-500 hover:bg-amber-400 border-amber-200 text-stone-950 cursor-pointer shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
                       : 'bg-[#130C20] border-white/15 text-stone-200 cursor-default'
                   }`}
                 >
@@ -1257,10 +1429,10 @@ export default function App() {
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setShowReactionPicker((v) => !v)}
+                    onClick={(e) => toggleReactionPickerFrom(e.currentTarget)}
                     aria-label="Emoji Reactions"
                     title="Emoji Reactions"
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`ui-press w-10 h-10 rounded-lg flex items-center justify-center cursor-pointer ${
                       showReactionPicker
                         ? 'bg-amber-500/25 border border-amber-400 text-amber-200'
                         : 'bg-white/8 hover:bg-white/15 text-stone-200'
@@ -1273,19 +1445,16 @@ export default function App() {
                     onClick={() => setCameraResetNonce((n) => n + 1)}
                     aria-label={`Face ${bottomVis.label}`}
                     title={`Face ${bottomVis.label}`}
-                    className="w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
+                    className="ui-press w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
                   >
                     <Compass className="w-4 h-4 text-amber-400" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setLanError(null);
-                      setShowLobby(true);
-                    }}
+                    onClick={(e) => openLobbyFrom(e.currentTarget)}
                     aria-label="Wi-Fi Room"
                     title={mode === 'lan_room' ? `Room ${activeState.roomCode}` : 'Wi-Fi Room'}
-                    className="w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
+                    className="ui-press w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center cursor-pointer"
                   >
                     {mode === 'lan_room' ? (
                       <Users className="w-4 h-4 text-amber-400" />
@@ -1298,7 +1467,7 @@ export default function App() {
                     onClick={() => setDockCollapsed(true)}
                     aria-label="Hide Controls"
                     title="Hide Controls"
-                    className="hidden sm:flex w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-300 items-center justify-center transition-colors cursor-pointer"
+                    className="ui-press hidden sm:flex w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-300 items-center justify-center cursor-pointer"
                   >
                     <ChevronDown className="w-4 h-4" />
                   </button>
@@ -1313,7 +1482,7 @@ export default function App() {
       {screen === 'playing' && homeToast && activeState.phase !== 'finished' && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div
-            className="px-4 py-2 rounded-xl bg-[#1C122D] border-2 shadow-2xl flex items-center gap-2 text-xs font-bold text-white whitespace-nowrap"
+            className="ui-soft-rise px-4 py-2 rounded-xl bg-[#1C122D] border-2 shadow-2xl flex items-center gap-2 text-xs font-bold text-white whitespace-nowrap"
             style={{ borderColor: PLAYER_VISUALS[homeToast.color].hex }}
           >
             <Trophy className="w-4 h-4 text-amber-400" />
@@ -1324,7 +1493,7 @@ export default function App() {
 
       {screen === 'playing' && voiceError && !showLobby && (
         <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-          <div className="px-4 py-2 rounded-xl bg-red-950/95 border border-red-400/60 shadow-2xl text-xs font-medium text-red-100 whitespace-nowrap">
+          <div className="ui-soft-rise px-4 py-2 rounded-xl bg-red-950/95 border border-red-400/60 shadow-2xl text-xs font-medium text-red-100 whitespace-nowrap">
             {voiceError}
           </div>
         </div>
@@ -1332,7 +1501,7 @@ export default function App() {
 
       {screen === 'playing' && activeState.phase === 'finished' && !showVictoryModal && (
         <div className="fixed top-28 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-          <div className="px-4 py-2.5 rounded-2xl bg-[#1C122D]/95 border-2 border-amber-400 shadow-2xl flex items-center gap-3">
+          <div className="ui-soft-rise px-4 py-2.5 rounded-2xl bg-[#1C122D]/95 border-2 border-amber-400 shadow-2xl flex items-center gap-3">
             <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
             <div className="text-left leading-tight">
               <div className="text-xs font-bold text-white">
@@ -1348,8 +1517,11 @@ export default function App() {
             </div>
             <button
               type="button"
-              onClick={() => setShowVictoryModal(true)}
-              className="px-3 py-1.5 text-[11px] font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
+              onClick={(e) => {
+                setVictoryOrigin(getMenuOriginOffset(e.currentTarget));
+                setShowVictoryModal(true);
+              }}
+              className="ui-press px-3 py-1.5 text-[11px] font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
             >
               Podium
             </button>
@@ -1359,8 +1531,16 @@ export default function App() {
 
       {/* VICTORY MODAL */}
       {screen === 'playing' && activeState.phase === 'finished' && showVictoryModal && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-sm bg-[#181B20] border border-white/12 rounded-xl p-6 text-center space-y-5 shadow-2xl">
+        <div className="ui-backdrop-in fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
+          <div
+            style={
+              {
+                '--origin-dx': `${victoryOrigin.dx}px`,
+                '--origin-dy': `${victoryOrigin.dy}px`,
+              } as CSSProperties
+            }
+            className="ui-menu-open w-full max-w-sm bg-[#181B20] border border-white/12 rounded-xl p-6 text-center space-y-5 shadow-2xl"
+          >
             <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/15 border border-amber-400/40 flex items-center justify-center">
               <Trophy className="w-6 h-6 text-amber-400" />
             </div>
@@ -1380,7 +1560,8 @@ export default function App() {
                 return (
                   <div
                     key={c}
-                    className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
+                    style={{ animationDelay: `${idx * 40}ms` }}
+                    className="ui-stagger-item flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
                   >
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono-num text-xs text-amber-400 w-5">
@@ -1410,14 +1591,14 @@ export default function App() {
                   if (mode === 'lan_room') handleLeaveRoom();
                   else setScreen('title');
                 }}
-                className="flex-1 py-2.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg transition-colors cursor-pointer"
+                className="ui-press flex-1 py-2.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg cursor-pointer"
               >
                 Title Screen
               </button>
               <button
                 type="button"
                 onClick={handleRestart}
-                className="flex-1 py-2.5 text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors cursor-pointer"
+                className="ui-press flex-1 py-2.5 text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
               >
                 Play Again
               </button>
@@ -1426,37 +1607,55 @@ export default function App() {
         </div>
       )}
 
-      {/* PAUSE MODAL */}
+      {/* PAUSE MODAL (Opens & closes from tapped Menu / Pause button) */}
       {showPause && screen === 'playing' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-xs bg-[#181B20] border border-white/12 rounded-xl p-5 space-y-3 shadow-2xl">
+        <div
+          className={`fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 ${
+            pauseClosing ? 'ui-backdrop-out pointer-events-none' : 'ui-backdrop-in'
+          }`}
+        >
+          <div
+            style={
+              {
+                '--origin-dx': `${pauseOrigin.dx}px`,
+                '--origin-dy': `${pauseOrigin.dy}px`,
+              } as CSSProperties
+            }
+            className={`w-full max-w-xs bg-[#181B20] border border-white/12 rounded-xl p-5 space-y-3 shadow-2xl ${
+              pauseClosing ? 'ui-menu-close' : 'ui-menu-open'
+            }`}
+          >
             <h2 className="font-display text-lg font-semibold text-stone-100">
               Match Paused
             </h2>
             <button
               type="button"
-              onClick={() => setShowPause(false)}
-              className="w-full py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors cursor-pointer"
+              onClick={() => closePauseSmooth()}
+              style={{ animationDelay: '0ms' }}
+              className="ui-press ui-stagger-item w-full py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
             >
               Resume Match
             </button>
             <button
               type="button"
-              onClick={handleRestart}
-              className="w-full py-2.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              onClick={() => closePauseSmooth(() => handleRestart())}
+              style={{ animationDelay: '35ms' }}
+              className="ui-press ui-stagger-item w-full py-2.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-lg flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Restart Match
             </button>
             <button
               type="button"
-              onClick={() => {
-                soundEngine.stopCelebration();
-                setShowPause(false);
-                if (mode === 'lan_room') handleLeaveRoom();
-                else setScreen('title');
-              }}
-              className="w-full py-2.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-300 rounded-lg transition-colors cursor-pointer"
+              onClick={() =>
+                closePauseSmooth(() => {
+                  soundEngine.stopCelebration();
+                  if (mode === 'lan_room') handleLeaveRoom();
+                  else setScreen('title');
+                })
+              }
+              style={{ animationDelay: '70ms' }}
+              className="ui-press ui-stagger-item w-full py-2.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-300 rounded-lg cursor-pointer"
             >
               Exit to Title
             </button>
@@ -1477,6 +1676,8 @@ export default function App() {
           isConnecting={isConnecting}
           voiceMicOn={voiceMicOn}
           voiceSpeakerOn={voiceSpeakerOn}
+          origin={lobbyOrigin}
+          isClosing={lobbyClosing}
           onToggleVoiceMic={() => void handleToggleVoiceMic()}
           onToggleVoiceSpeaker={handleToggleVoiceSpeaker}
           onStartDiscovery={handleStartDiscovery}
@@ -1492,13 +1693,41 @@ export default function App() {
             void nearbyRef.current?.openSettings(target);
           }}
           onClearError={() => setLanError(null)}
-          onClose={() => {
-            setShowLobby(false);
-            if (!lanState) {
-              handleStopDiscovery();
-            }
-          }}
+          onClose={() =>
+            closeLobbySmooth(() => {
+              if (!lanState) {
+                handleStopDiscovery();
+              }
+            })
+          }
         />
+      )}
+
+      {/* FIRST 3-SECOND INTRO LANDING PAGE (Soft In & Soft Out) */}
+      {showIntro && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ludo Intro Splash"
+          onClick={dismissIntroSoftly}
+          className={`fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-gradient-to-b from-[#0447D4] via-[#022EA0] to-[#011861] cursor-pointer ${
+            introLeaving ? 'intro-soft-out pointer-events-none' : 'intro-soft-in'
+          }`}
+        >
+          <img
+            src={INTRO_IMAGE_SRC}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover opacity-40 blur-2xl scale-110 pointer-events-none select-none"
+          />
+          <img
+            src={INTRO_IMAGE_SRC}
+            alt="LUDO — Play Together, Anytime! Offline with Bluetooth and WiFi"
+            referrerPolicy="no-referrer"
+            className="relative z-10 w-full h-full object-contain select-none"
+          />
+        </div>
       )}
     </div>
   );

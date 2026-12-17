@@ -5,6 +5,8 @@
     --font-display: 'Outfit', system-ui, sans-serif;
     --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
 
   html,
@@ -65,6 +67,175 @@
   border-radius: 3px;
 }
 
+/* Tactile button press: compress to 0.96 on press, spring back cleanly */
+.ui-press {
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: 220ms;
+  transition-timing-function: var(--ease-spring), var(--ease-out-expo), var(--ease-out-expo), var(--ease-out-expo), var(--ease-out-expo), var(--ease-out-expo);
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.ui-press:not(:disabled):active {
+  transform: scale(0.96);
+  transition-duration: 85ms;
+  transition-timing-function: var(--ease-out-expo);
+}
+
+/* Intro splash screen: soft in & soft out over 3s */
+@keyframes intro-soft-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes intro-soft-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+.intro-soft-in {
+  animation: intro-soft-in 280ms var(--ease-out-expo) both;
+}
+
+.intro-soft-out {
+  animation: intro-soft-out 300ms var(--ease-out-expo) forwards;
+}
+
+/* Modal backdrop ease-out (200-240ms, never linear) */
+@keyframes ui-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-backdrop-out {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.ui-backdrop-in {
+  animation: ui-backdrop-in 220ms var(--ease-out-expo) both;
+}
+
+.ui-backdrop-out {
+  animation: ui-backdrop-out 190ms var(--ease-out-expo) forwards;
+}
+
+/* Menus open radially from the tapped button coordinates */
+@keyframes ui-menu-from-origin {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--origin-dx, 0px), var(--origin-dy, 20px), 0) scale(0.45);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-menu-to-origin {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--origin-dx, 0px), var(--origin-dy, 20px), 0) scale(0.45);
+  }
+}
+
+.ui-menu-open {
+  animation: ui-menu-from-origin 250ms var(--ease-out-expo) both;
+}
+
+.ui-menu-close {
+  animation: ui-menu-to-origin 190ms var(--ease-out-expo) forwards;
+}
+
+/* Emoji reaction tray opens upward from the tapped React button */
+@keyframes ui-tray-from-origin {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--tray-dx, 48px), 16px, 0) scale(0.68);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-tray-to-origin {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tray-dx, 48px), 16px, 0) scale(0.68);
+  }
+}
+
+.ui-tray-open {
+  transform-origin: var(--tray-origin-x, 82%) 100%;
+  animation: ui-tray-from-origin 220ms var(--ease-out-expo) both;
+}
+
+.ui-tray-close {
+  transform-origin: var(--tray-origin-x, 82%) 100%;
+  animation: ui-tray-to-origin 170ms var(--ease-out-expo) forwards;
+}
+
+/* Staggered list item reveal (220ms fast-start ease-out) */
+@keyframes ui-stagger-item {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ui-stagger-item {
+  animation: ui-stagger-item 220ms var(--ease-out-expo) both;
+}
+
+/* Short crisp reveal for HUD panels & banners (240ms) */
+@keyframes ui-soft-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ui-soft-rise {
+  animation: ui-soft-rise 240ms var(--ease-out-expo) both;
+}
+
 @keyframes reaction-float {
   0% {
     opacity: 0;
@@ -93,6 +264,21 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ui-press,
+  .ui-press:not(:disabled):active {
+    transition: none;
+    transform: none;
+  }
+  .intro-soft-in,
+  .intro-soft-out,
+  .ui-backdrop-in,
+  .ui-backdrop-out,
+  .ui-menu-open,
+  .ui-menu-close,
+  .ui-tray-open,
+  .ui-tray-close,
+  .ui-stagger-item,
+  .ui-soft-rise,
   .animate-reaction-float {
     animation: none;
   }

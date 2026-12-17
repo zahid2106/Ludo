@@ -13,7 +13,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { PLAYER_VISUALS, getTeamNumber } from '../game/ludoEngine.ts';
 import type { LudoGameState, PlayerColor, RoomSummary } from '../game/types.ts';
 import { formatRoomName, type DiscoveredNearbyRoom } from '../network/nearbyBridge.ts';
@@ -29,6 +29,8 @@ interface LobbyModalProps {
   isConnecting: boolean;
   voiceMicOn: boolean;
   voiceSpeakerOn: boolean;
+  origin?: { dx: number; dy: number };
+  isClosing?: boolean;
   onToggleVoiceMic: () => void;
   onToggleVoiceSpeaker: () => void;
   onStartDiscovery: () => void;
@@ -56,6 +58,8 @@ export function LobbyModal({
   isConnecting,
   voiceMicOn,
   voiceSpeakerOn,
+  origin,
+  isClosing = false,
   onToggleVoiceMic,
   onToggleVoiceSpeaker,
   onStartDiscovery,
@@ -121,9 +125,23 @@ export function LobbyModal({
     : undefined;
   const activeRoomTitle = hostSeat ? formatRoomName(hostSeat.name) : 'Nearby Room';
 
+  const modalOriginStyle = {
+    '--origin-dx': `${origin?.dx ?? 0}px`,
+    '--origin-dy': `${origin?.dy ?? 24}px`,
+  } as CSSProperties;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-      <div className="w-full max-w-lg bg-[#181B20] border border-white/12 rounded-xl overflow-hidden shadow-2xl">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 ${
+        isClosing ? 'ui-backdrop-out pointer-events-none' : 'ui-backdrop-in'
+      }`}
+    >
+      <div
+        style={modalOriginStyle}
+        className={`w-full max-w-lg bg-[#181B20] border border-white/12 rounded-xl overflow-hidden shadow-2xl ${
+          isClosing ? 'ui-menu-close' : 'ui-menu-open'
+        }`}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div className="flex items-center gap-2.5">
@@ -143,7 +161,7 @@ export function LobbyModal({
             type="button"
             onClick={onClose}
             aria-label="Close multiplayer lobby"
-            className="p-2 text-stone-400 hover:text-stone-100 rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+            className="ui-press p-2 text-stone-400 hover:text-stone-100 rounded-lg hover:bg-white/5 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -151,35 +169,39 @@ export function LobbyModal({
 
         <div className="p-5 space-y-5">
           {errorMsg && (
-            <div className="px-3.5 py-2.5 rounded-lg bg-red-500/15 border border-red-500/35 text-xs text-red-200 space-y-2">
+            <div className="ui-soft-rise px-3.5 py-2.5 rounded-lg bg-red-500/15 border border-red-500/35 text-xs text-red-200 space-y-2">
               <p>{errorMsg}</p>
               {isNativeNearby && onOpenAndroidSettings && (
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => onOpenAndroidSettings('bluetooth')}
-                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                    style={{ animationDelay: '0ms' }}
+                    className="ui-press ui-stagger-item px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
                   >
                     Turn On Bluetooth
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenAndroidSettings('wifi')}
-                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                    style={{ animationDelay: '28ms' }}
+                    className="ui-press ui-stagger-item px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
                   >
                     Wi-Fi Panel
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenAndroidSettings('location')}
-                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                    style={{ animationDelay: '56ms' }}
+                    className="ui-press ui-stagger-item px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
                   >
                     Location
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenAndroidSettings('app')}
-                    className="px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
+                    style={{ animationDelay: '84ms' }}
+                    className="ui-press ui-stagger-item px-2.5 py-1 rounded bg-white/12 hover:bg-white/20 text-[11px] font-medium text-white cursor-pointer"
                   >
                     Permissions
                   </button>
@@ -198,7 +220,7 @@ export function LobbyModal({
                     onClearError?.();
                     setTab('host');
                   }}
-                  className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  className={`ui-press flex-1 py-2 text-xs font-medium rounded-md cursor-pointer ${
                     tab === 'host'
                       ? 'bg-white/12 text-stone-100'
                       : 'text-stone-400 hover:text-stone-200'
@@ -215,7 +237,7 @@ export function LobbyModal({
                       void fetchWebDiscovery();
                     }
                   }}
-                  className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  className={`ui-press flex-1 py-2 text-xs font-medium rounded-md cursor-pointer ${
                     tab === 'join'
                       ? 'bg-white/12 text-stone-100'
                       : 'text-stone-400 hover:text-stone-200'
@@ -249,18 +271,19 @@ export function LobbyModal({
               </div>
 
               {tab === 'host' ? (
-                <div className="space-y-4">
+                <div key="host-tab" className="ui-soft-rise space-y-4">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-stone-300">
                       Players in Match
                     </label>
                     <div className="grid grid-cols-3 gap-2">
-                      {([2, 3, 4] as const).map((cnt) => (
+                      {([2, 3, 4] as const).map((cnt, idx) => (
                         <button
                           key={cnt}
                           type="button"
                           onClick={() => setPlayerCount(cnt)}
-                          className={`py-2.5 text-sm font-medium rounded-lg border transition-colors cursor-pointer ${
+                          style={{ animationDelay: `${idx * 28}ms` }}
+                          className={`ui-press ui-stagger-item py-2.5 text-sm font-medium rounded-lg border cursor-pointer ${
                             playerCount === cnt
                               ? 'bg-amber-500/20 border-amber-400 text-amber-200'
                               : 'bg-[#111317] border-white/10 text-stone-300 hover:border-white/25'
@@ -272,7 +295,7 @@ export function LobbyModal({
                     </div>
                   </div>
 
-                  <label className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10 cursor-pointer">
+                  <label className="ui-press flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10 cursor-pointer">
                     <span className="text-xs text-stone-300">
                       Pre-fill extra seats with Bots
                     </span>
@@ -293,13 +316,13 @@ export function LobbyModal({
                         fillBots
                       )
                     }
-                    className="w-full py-3 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors cursor-pointer"
+                    className="ui-press w-full py-3 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
                   >
                     Create Wi-Fi Room
                   </button>
                 </div>
               ) : isNativeNearby ? (
-                <div className="space-y-3">
+                <div key="join-nearby-tab" className="ui-soft-rise space-y-3">
                   <div className="flex items-center justify-between text-xs text-stone-300">
                     <span className="flex items-center gap-1.5">
                       <Radio className="w-3.5 h-3.5 text-amber-400" />
@@ -308,7 +331,7 @@ export function LobbyModal({
                     <button
                       type="button"
                       onClick={onStartDiscovery}
-                      className="flex items-center gap-1 text-stone-300 hover:text-amber-300 cursor-pointer"
+                      className="ui-press flex items-center gap-1 text-stone-300 hover:text-amber-300 cursor-pointer"
                     >
                       <RefreshCw className="w-3 h-3" />
                       Refresh
@@ -326,7 +349,7 @@ export function LobbyModal({
                     </div>
                   ) : (
                     <div className="space-y-2 max-h-48 overflow-y-auto modal-scroll">
-                      {nearbyRooms.map((r) => (
+                      {nearbyRooms.map((r, idx) => (
                         <button
                           key={r.endpointId}
                           type="button"
@@ -337,7 +360,8 @@ export function LobbyModal({
                               playerName.trim() || 'Player'
                             )
                           }
-                          className="w-full flex items-center justify-between px-3.5 py-3 rounded-lg bg-[#111317] border border-white/12 hover:border-amber-400/70 disabled:opacity-50 transition-colors cursor-pointer text-left"
+                          style={{ animationDelay: `${idx * 32}ms` }}
+                          className="ui-press ui-stagger-item w-full flex items-center justify-between px-3.5 py-3 rounded-lg bg-[#111317] border border-white/12 hover:border-amber-400/70 disabled:opacity-50 cursor-pointer text-left"
                         >
                           <div className="min-w-0">
                             <div className="text-sm font-semibold text-stone-100 truncate">
@@ -356,7 +380,7 @@ export function LobbyModal({
                   )}
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div key="join-web-tab" className="ui-soft-rise space-y-4">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-stone-300">
                       Room Code (or Rejoin Code)
@@ -379,7 +403,7 @@ export function LobbyModal({
                           )
                         }
                         disabled={joinCode.trim().length < 3}
-                        className="px-5 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-stone-950 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="ui-press px-5 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-stone-950 rounded-lg cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Join Room
                       </button>
@@ -393,7 +417,7 @@ export function LobbyModal({
                       <button
                         type="button"
                         onClick={() => void fetchWebDiscovery()}
-                        className="flex items-center gap-1 text-stone-300 hover:text-amber-300 cursor-pointer"
+                        className="ui-press flex items-center gap-1 text-stone-300 hover:text-amber-300 cursor-pointer"
                       >
                         <RefreshCw className="w-3 h-3" />
                         Refresh
@@ -405,7 +429,7 @@ export function LobbyModal({
                       </div>
                     ) : (
                       <div className="space-y-1.5 max-h-36 overflow-y-auto modal-scroll">
-                        {activeRooms.map((r) => (
+                        {activeRooms.map((r, idx) => (
                           <button
                             key={r.roomCode}
                             type="button"
@@ -415,7 +439,8 @@ export function LobbyModal({
                                 playerName.trim() || 'Player'
                               )
                             }
-                            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10 hover:border-amber-400/60 transition-colors cursor-pointer"
+                            style={{ animationDelay: `${idx * 32}ms` }}
+                            className="ui-press ui-stagger-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10 hover:border-amber-400/60 cursor-pointer"
                           >
                             <span className="font-mono-num text-sm font-semibold text-stone-100">
                               {r.roomCode}
@@ -478,7 +503,7 @@ export function LobbyModal({
                     <button
                       type="button"
                       onClick={onToggleVoiceMic}
-                      className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                      className={`ui-press flex-1 py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer ${
                         voiceMicOn
                           ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
                           : 'bg-[#111317] border-white/12 text-stone-300 hover:border-white/25'
@@ -494,7 +519,7 @@ export function LobbyModal({
                     <button
                       type="button"
                       onClick={onToggleVoiceSpeaker}
-                      className={`flex-1 py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                      className={`ui-press flex-1 py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer ${
                         voiceSpeakerOn
                           ? 'bg-amber-500/18 border-amber-400/70 text-amber-200'
                           : 'bg-[#111317] border-white/12 text-stone-400 hover:border-white/25'
@@ -539,7 +564,7 @@ export function LobbyModal({
                               type="button"
                               disabled={!allFourPhysical}
                               onClick={onToggleTeamMode}
-                              className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
+                              className={`ui-press px-3 py-1.5 rounded-md text-xs font-semibold border shrink-0 ${
                                 !allFourPhysical
                                   ? 'bg-white/5 border-white/10 text-stone-500 cursor-not-allowed'
                                   : roomState.teamMode
@@ -566,7 +591,7 @@ export function LobbyModal({
 
                   {/* Seats */}
                   <div className="space-y-2">
-                    {roomState.activeColors.map((color) => {
+                    {roomState.activeColors.map((color, idx) => {
                       const seat = roomState.seats[color];
                       const vis = PLAYER_VISUALS[color];
                       const teamNum = getTeamNumber(color);
@@ -579,7 +604,8 @@ export function LobbyModal({
                       return (
                         <div
                           key={color}
-                          className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
+                          style={{ animationDelay: `${idx * 34}ms` }}
+                          className="ui-stagger-item flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-[#111317] border border-white/10"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span
@@ -620,7 +646,7 @@ export function LobbyModal({
                             <button
                               type="button"
                               onClick={() => onToggleBot(color)}
-                              className="px-2.5 py-1.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-md flex items-center gap-1.5 cursor-pointer shrink-0"
+                              className="ui-press px-2.5 py-1.5 text-xs font-medium bg-white/8 hover:bg-white/14 text-stone-200 rounded-md flex items-center gap-1.5 cursor-pointer shrink-0"
                             >
                               {seat.control === 'bot' ? (
                                 <>
@@ -644,7 +670,7 @@ export function LobbyModal({
                     <button
                       type="button"
                       onClick={onLeaveRoom}
-                      className="px-4 py-2.5 text-xs font-medium text-stone-300 bg-white/8 hover:bg-white/14 rounded-lg transition-colors cursor-pointer"
+                      className="ui-press px-4 py-2.5 text-xs font-medium text-stone-300 bg-white/8 hover:bg-white/14 rounded-lg cursor-pointer"
                     >
                       Leave Room
                     </button>
@@ -652,7 +678,7 @@ export function LobbyModal({
                       <button
                         type="button"
                         onClick={onStartMatch}
-                        className="flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                        className="ui-press flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Play className="w-4 h-4" />
                         {roomState.teamMode
@@ -669,7 +695,7 @@ export function LobbyModal({
                       <button
                         type="button"
                         onClick={onClose}
-                        className="flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg transition-colors cursor-pointer"
+                        className="ui-press flex-1 py-2.5 text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-lg cursor-pointer"
                       >
                         Back to Board
                       </button>
