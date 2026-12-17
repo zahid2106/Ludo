@@ -2,14 +2,15 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
-  HeadphoneOff,
-  Headphones,
+  Megaphone,
   Menu,
   Mic,
   MicOff,
   Pause,
+  PhoneCall,
   RotateCcw,
   Shield,
+  SmilePlus,
   Trophy,
   User,
   Users,
@@ -22,6 +23,7 @@ import royalLudoLogo from './assets/images/royal_ludo_4v4_logo_1797440251832.jpg
 import { LobbyModal } from './components/LobbyModal.tsx';
 import {
   PLAYER_VISUALS,
+  REACTION_EMOJIS,
   applyDiceRoll,
   applyPawnMove,
   chooseBestBotPawn,
@@ -43,6 +45,13 @@ import { soundEngine } from './three/soundEngine.ts';
 
 type PlayMode = 'solo' | 'pass_and_play' | 'lan_room';
 type ScreenState = 'title' | 'playing';
+
+interface ActiveReaction {
+  id: number;
+  color: PlayerColor;
+  senderName: string;
+  emoji: string;
+}
 
 function getOrCreatePlayerToken(): string {
   const existing = localStorage.getItem('ludo_player_token');
@@ -148,9 +157,13 @@ export default function App() {
   // UI overlays & preferences
   const [passPlayTeamMode, setPassPlayTeamMode] = useState(false);
   const [voiceMicOn, setVoiceMicOn] = useState(false);
-  const [voiceSpeakerOn, setVoiceSpeakerOn] = useState(true);
+  const [voiceSpeakerOn, setVoiceSpeakerOn] = useState(true); // Call-style Loudspeaker ON by default
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const webVoiceRef = useRef<WebVoiceChat | null>(null);
+  const [showReactionPicker, setShowReactionPicker] = useState(false);
+  const [activeReactions, setActiveReactions] = useState<ActiveReaction[]>([]);
+  const reactionIdRef = useRef(1);
+  const lastReactionSentRef = useRef(0);
   const [showLobby, setShowLobby] = useState(false);
   const [showPause, setShowPause] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -166,6 +179,18 @@ export default function App() {
   const turnColor = getCurrentTurnColor(activeState);
   const pawnColor = getActivePawnColor(activeState);
   const isPartnerSharing = Boolean(activeState.teamMode && pawnColor !== turnColor);
+
+  const pushIncomingReaction = useCallback(
+    (reaction: { color: PlayerColor; senderName: string; emoji: string }) => {
+      soundEngine.playEmojiPop();
+      const id = reactionIdRef.current++;
+      setActiveReactions((prev) => [...prev.slice(-3), { id, ...reaction }]);
+      window.setTimeout(() => {
+        setActiveReactions((prev) => prev.filter((r) => r.id !== id));
+      }, 2600);
+    },
+    []
+  );
 
   // Trigger single-pawn home toast & auto-dismiss strictly after 3 seconds
   useEffect(() => {
@@ -280,13 +305,16 @@ export default function App() {
         setLanError(msg);
         setShowLobby(true);
       },
+      onReaction: (reaction) => {
+        pushIncomingReaction(reaction);
+      },
     });
     nearbyRef.current = manager;
     return () => {
       void manager.dispose();
       nearbyRef.current = null;
     };
-  }, [isNativeNearby]);
+  }, [isNativeNearby, pushIncomingReaction]);
 
   // Connect WebSocket helper for browser multiplayer (same origin, no manual IP)
   const ensureWebSocket = useCallback((): Promise<WebSocket> => {
@@ -324,6 +352,9 @@ export default function App() {
             isHost?: boolean;
             message?: string;
             data?: string;
+            color?: PlayerColor;
+            senderName?: string;
+            emoji?: string;
           };
           if (msg.type === 'room:state' && msg.state) {
             setLanState(msg.state);
@@ -339,6 +370,12 @@ export default function App() {
             setLanError(msg.message);
           } else if (msg.type === 'voice:audio' && msg.data) {
             webVoiceRef.current?.playIncomingBase64(msg.data);
+          } else if (msg.type === 'game:reaction' && msg.color && msg.emoji) {
+            pushIncomingReaction({
+              color: msg.color,
+              senderName: msg.senderName || PLAYER_VISUALS[msg.color].label,
+              emoji: msg.emoji,
+            });
           }
         } catch {
           // ignore malformed packet
@@ -350,7 +387,7 @@ export default function App() {
         }
       };
     });
-  }, []);
+  }, [pushIncomingReaction]);
 
   useEffect(() => {
     return () => {
@@ -673,6 +710,34 @@ export default function App() {
     }
   };
 
+  const handleSendReaction = useCallback(
+    (emoji: string) => {
+      const now = Date.now();
+      if (now - lastReactionSentRef.current < 450) return;
+      lastReactionSentRef.current = now;
+
+      soundEngine.unlock();
+      setShowReactionPicker(false);
+
+      if (mode === 'lan_room') {
+        if (isNativeNearby) {
+          nearbyRef.current?.sendReaction(emoji);
+        } else {
+          wsRef.current?.send(JSON.stringify({ type: 'game:reaction', emoji }));
+        }
+      } else {
+        const senderColor =
+          mode === 'pass_and_play'
+            ? turnColor
+            : activeState.activeColors[0] ?? 'red';
+        const senderName =
+          activeState.seats[senderColor]?.name ?? PLAYER_VISUALS[senderColor].label;
+        pushIncomingReaction({ color: senderColor, senderName, emoji });
+      }
+    },
+    [mode, isNativeNearby, turnColor, activeState.activeColors, activeState.seats, pushIncomingReaction]
+  );
+
   const handleStartLanMatch = () => {
     if (isNativeNearby) {
       nearbyRef.current?.startMatch();
@@ -688,6 +753,8 @@ export default function App() {
     setVoiceMicOn(false);
     setVoiceSpeakerOn(true);
     setVoiceError(null);
+    setShowReactionPicker(false);
+    setActiveReactions([]);
     if (isNativeNearby) {
       void nearbyRef.current?.stopAll();
     } else {
@@ -939,7 +1006,7 @@ export default function App() {
                       onClick={() => void handleToggleVoiceMic()}
                       aria-label={voiceMicOn ? 'Turn Mic Off' : 'Turn Mic On'}
                       title={voiceMicOn ? 'Mic ON' : 'Mic OFF'}
-                      className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
+                      className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
                         voiceMicOn
                           ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
                           : 'bg-[#1C122D]/90 border-white/20 text-stone-300 hover:text-white'
@@ -950,18 +1017,32 @@ export default function App() {
                     <button
                       type="button"
                       onClick={handleToggleVoiceSpeaker}
-                      aria-label={voiceSpeakerOn ? 'Turn Voice Speaker Off' : 'Turn Voice Speaker On'}
-                      title={voiceSpeakerOn ? 'Voice Speaker ON' : 'Voice Speaker OFF'}
-                      className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
+                      aria-label={
+                        voiceSpeakerOn
+                          ? 'Loudspeaker ON (Switch to Earpiece)'
+                          : isNativeNearby
+                          ? 'Earpiece Mode (Switch to Loudspeaker)'
+                          : 'Loudspeaker OFF (Turn Loudspeaker On)'
+                      }
+                      title={
+                        voiceSpeakerOn
+                          ? 'Loudspeaker ON'
+                          : isNativeNearby
+                          ? 'Earpiece Mode'
+                          : 'Loudspeaker OFF'
+                      }
+                      className={`w-10 h-10 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow ${
                         voiceSpeakerOn
                           ? 'bg-amber-500/25 border-amber-400 text-amber-200'
                           : 'bg-[#1C122D]/90 border-white/20 text-stone-400 hover:text-white'
                       }`}
                     >
                       {voiceSpeakerOn ? (
-                        <Headphones className="w-4 h-4" />
+                        <Megaphone className="w-4 h-4" />
+                      ) : isNativeNearby ? (
+                        <PhoneCall className="w-4 h-4" />
                       ) : (
-                        <HeadphoneOff className="w-4 h-4" />
+                        <VolumeX className="w-4 h-4" />
                       )}
                     </button>
                   </>
@@ -994,11 +1075,14 @@ export default function App() {
                     (c === turnColor ||
                       (activeState.phase === 'selecting_move' && c === pawnColor)) &&
                     activeState.phase !== 'finished';
+                  const latestSeatReaction = [...activeReactions]
+                    .reverse()
+                    .find((r) => r.color === c);
 
                   return (
                     <div
                       key={c}
-                      className="pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-all min-w-0 shadow-md"
+                      className="relative pointer-events-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#1C122D]/92 border-2 transition-all min-w-0 shadow-md"
                       style={{
                         borderColor: isTurn ? vis.hex : 'rgba(255,255,255,0.14)',
                         boxShadow: isTurn ? `0 0 12px ${vis.hex}55` : undefined,
@@ -1025,6 +1109,15 @@ export default function App() {
                       {isTurn && activeState.currentDice && (
                         <DiceFaceGraphic value={activeState.currentDice} size={22} />
                       )}
+                      {latestSeatReaction && (
+                        <span
+                          key={latestSeatReaction.id}
+                          className="absolute -bottom-6 left-1/2 -translate-x-1/2 text-xl pointer-events-none drop-shadow-lg animate-reaction-float"
+                          aria-hidden="true"
+                        >
+                          {latestSeatReaction.emoji}
+                        </span>
+                      )}
                     </div>
                   );
                 })}
@@ -1032,17 +1125,75 @@ export default function App() {
             )}
           </div>
 
-          {/* BOTTOM ZONE: Player Card + Large Tall Interactive Dice Button + Quick Controls */}
-          <div className="flex flex-col items-center gap-1.5">
-            {dockCollapsed && (
-              <button
-                type="button"
-                onClick={() => setDockCollapsed(false)}
-                className="pointer-events-auto px-3.5 py-1.5 text-xs font-medium text-stone-200 bg-[#1C122D]/92 border border-white/15 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg"
+          {/* BOTTOM ZONE: Floating Reactions + Emoji Tray + Large Interactive Dice Button + Quick Controls */}
+          <div className="relative flex flex-col items-center gap-2">
+            {/* Live Floating Emoji Reaction Bubbles */}
+            {activeReactions.length > 0 && (
+              <div className="pointer-events-none flex items-center justify-center gap-2 flex-wrap px-2">
+                {activeReactions.map((r) => (
+                  <div
+                    key={r.id}
+                    className="animate-reaction-float flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-[#1C122D]/92 border-2 shadow-2xl"
+                    style={{ borderColor: PLAYER_VISUALS[r.color].hex }}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: PLAYER_VISUALS[r.color].hex }}
+                    />
+                    <span className="text-xs font-semibold text-stone-100 max-w-[90px] truncate">
+                      {r.senderName}
+                    </span>
+                    <span className="text-2xl leading-none">{r.emoji}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Quick-Tap Emoji Reaction Tray */}
+            {showReactionPicker && (
+              <div
+                className="pointer-events-auto max-w-[calc(100vw-24px)] flex items-center justify-center gap-0.5 sm:gap-1 px-2 py-1.5 rounded-2xl bg-[#1C122D]/95 border border-white/15 shadow-2xl backdrop-blur-md"
+                role="toolbar"
+                aria-label="Emoji reactions"
               >
-                <ChevronUp className="w-3.5 h-3.5" />
-                Show Controls
-              </button>
+                {REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => handleSendReaction(emoji)}
+                    aria-label={`Send ${emoji} reaction`}
+                    className="min-w-[38px] sm:min-w-[42px] min-h-[42px] rounded-xl text-xl flex items-center justify-center hover:bg-white/12 active:scale-90 transition-transform cursor-pointer"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {dockCollapsed && (
+              <div className="pointer-events-auto flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowReactionPicker((v) => !v)}
+                  aria-label="Toggle emoji reactions"
+                  className={`min-h-[40px] px-3 py-1.5 text-xs font-medium border rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg ${
+                    showReactionPicker
+                      ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                      : 'bg-[#1C122D]/92 border-white/15 text-stone-200'
+                  }`}
+                >
+                  <SmilePlus className="w-4 h-4 text-amber-400" />
+                  React
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDockCollapsed(false)}
+                  className="min-h-[40px] px-3.5 py-1.5 text-xs font-medium text-stone-200 bg-[#1C122D]/92 border border-white/15 rounded-lg flex items-center gap-1.5 cursor-pointer shadow-lg"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                  Show Controls
+                </button>
+              </div>
             )}
 
             {!dockCollapsed && (
@@ -1052,7 +1203,7 @@ export default function App() {
                   type="button"
                   onClick={handleRollDice}
                   disabled={!canRollNow}
-                  className={`flex-1 min-h-[72px] sm:min-h-[78px] flex items-center justify-center gap-3.5 px-5 py-3 rounded-2xl border-2 transition-all ${
+                  className={`flex-1 min-w-0 min-h-[72px] sm:min-h-[78px] flex items-center justify-center gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-3 rounded-2xl border-2 transition-all ${
                     canRollNow
                       ? 'bg-amber-500 hover:bg-amber-400 active:scale-[0.98] border-amber-200 text-stone-950 cursor-pointer shadow-[0_6px_22px_rgba(245,158,11,0.45)]'
                       : 'bg-[#130C20] border-white/15 text-stone-200 cursor-default'
@@ -1100,14 +1251,27 @@ export default function App() {
                   </div>
                 </button>
 
-                {/* Right Utility Stack: Face Colour + Wi-Fi + Collapse */}
+                {/* Right Utility Stack: Emoji React + Face Colour + Wi-Fi + Collapse */}
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowReactionPicker((v) => !v)}
+                    aria-label="Emoji Reactions"
+                    title="Emoji Reactions"
+                    className={`w-10 h-10 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                      showReactionPicker
+                        ? 'bg-amber-500/25 border border-amber-400 text-amber-200'
+                        : 'bg-white/8 hover:bg-white/15 text-stone-200'
+                    }`}
+                  >
+                    <SmilePlus className="w-4 h-4 text-amber-400" />
+                  </button>
                   <button
                     type="button"
                     onClick={() => setCameraResetNonce((n) => n + 1)}
                     aria-label={`Face ${bottomVis.label}`}
                     title={`Face ${bottomVis.label}`}
-                    className="w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <Compass className="w-4 h-4 text-amber-400" />
                   </button>
@@ -1119,7 +1283,7 @@ export default function App() {
                     }}
                     aria-label="Wi-Fi Room"
                     title={mode === 'lan_room' ? `Room ${activeState.roomCode}` : 'Wi-Fi Room'}
-                    className="w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
+                    className="w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-200 flex items-center justify-center transition-colors cursor-pointer"
                   >
                     {mode === 'lan_room' ? (
                       <Users className="w-4 h-4 text-amber-400" />
@@ -1132,7 +1296,7 @@ export default function App() {
                     onClick={() => setDockCollapsed(true)}
                     aria-label="Hide Controls"
                     title="Hide Controls"
-                    className="hidden sm:flex w-9 h-9 rounded-lg bg-white/8 hover:bg-white/15 text-stone-300 items-center justify-center transition-colors cursor-pointer"
+                    className="hidden sm:flex w-10 h-10 rounded-lg bg-white/8 hover:bg-white/15 text-stone-300 items-center justify-center transition-colors cursor-pointer"
                   >
                     <ChevronDown className="w-4 h-4" />
                   </button>

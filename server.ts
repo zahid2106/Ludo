@@ -7,6 +7,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import {
   COLOR_ORDER,
   PLAYER_VISUALS,
+  REACTION_EMOJIS,
   applyDiceRoll,
   applyPawnMove,
   canEnableTeamMode,
@@ -378,6 +379,22 @@ async function startServer(): Promise<void> {
               data: msg.data,
             });
           }
+        }
+        return;
+      }
+
+      if (type === 'game:reaction') {
+        const emoji = String(msg.emoji || '');
+        if (!(REACTION_EMOJIS as readonly string[]).includes(emoji)) return;
+        const senderName =
+          room.state.seats[conn.color]?.name ?? PLAYER_VISUALS[conn.color].label;
+        for (const peer of room.clients) {
+          sendJson(peer.ws, {
+            type: 'game:reaction',
+            color: conn.color,
+            senderName,
+            emoji,
+          });
         }
         return;
       }

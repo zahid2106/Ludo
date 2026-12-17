@@ -106,7 +106,8 @@ jobs:
               "    <uses-permission android:name=\"android.permission.BLUETOOTH_ADVERTISE\" tools:targetApi=\"31\" />",
               "    <uses-permission android:name=\"android.permission.BLUETOOTH_CONNECT\" tools:targetApi=\"31\" />",
               "    <uses-permission android:name=\"android.permission.NEARBY_WIFI_DEVICES\" tools:targetApi=\"33\" />",
-              "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />"
+              "    <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+              "    <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />"
             ].join("\n");
             if (!xml.includes("NEARBY_WIFI_DEVICES")) {
               xml = xml.replace(

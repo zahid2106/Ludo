@@ -9,6 +9,8 @@ import type {
 
 export const COLOR_ORDER: PlayerColor[] = ['red', 'green', 'yellow', 'blue'];
 
+export const REACTION_EMOJIS = ['😂', '👏', '🔥', '❤️', '😭', '😡', '😎', '🎉'] as const;
+
 export const SAFE_TRACK_INDICES = new Set<number>([0, 8, 13, 21, 26, 34, 39, 47]);
 export const STAR_TRACK_INDICES = new Set<number>([8, 21, 34, 47]);
 

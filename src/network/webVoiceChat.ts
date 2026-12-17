@@ -11,6 +11,7 @@ export class WebVoiceChat {
   private micEnabled = false;
   private speakerEnabled = true;
   private nextPlayAt = 0;
+  private speakerGain: GainNode | null = null;
   private onSendPacket: (base64Pcm: string) => void;
 
   constructor(onSendPacket: (base64Pcm: string) => void) {
@@ -26,6 +27,19 @@ export class WebVoiceChat {
           .webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.setValueAtTime(-16, this.ctx.currentTime);
+      comp.knee.setValueAtTime(12, this.ctx.currentTime);
+      comp.ratio.setValueAtTime(6, this.ctx.currentTime);
+      comp.attack.setValueAtTime(0.003, this.ctx.currentTime);
+      comp.release.setValueAtTime(0.15, this.ctx.currentTime);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(this.speakerEnabled ? 1.85 : 0, this.ctx.currentTime);
+      gain.connect(comp);
+      comp.connect(this.ctx.destination);
+      this.speakerGain = gain;
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -111,6 +125,13 @@ export class WebVoiceChat {
 
   setSpeakerEnabled(enabled: boolean): void {
     this.speakerEnabled = enabled;
+    if (this.ctx && this.speakerGain) {
+      this.speakerGain.gain.setTargetAtTime(
+        enabled ? 1.85 : 0,
+        this.ctx.currentTime,
+        0.03
+      );
+    }
     if (!enabled) {
       this.nextPlayAt = 0;
     }
@@ -138,7 +159,7 @@ export class WebVoiceChat {
 
       const src = ctx.createBufferSource();
       src.buffer = buf;
-      src.connect(ctx.destination);
+      src.connect(this.speakerGain ?? ctx.destination);
 
       const now = ctx.currentTime;
       if (this.nextPlayAt < now || this.nextPlayAt > now + 0.35) {

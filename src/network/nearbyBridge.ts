@@ -3,6 +3,7 @@ import type { PluginListenerHandle } from '@capacitor/core';
 import {
   COLOR_ORDER,
   PLAYER_VISUALS,
+  REACTION_EMOJIS,
   applyDiceRoll,
   applyPawnMove,
   canEnableTeamMode,
@@ -138,6 +139,11 @@ export interface NearbyCallbacks {
   onError: (message: string) => void;
   onRoomsDiscovered: (rooms: DiscoveredNearbyRoom[]) => void;
   onConnectionLost: (message: string) => void;
+  onReaction?: (reaction: {
+    color: PlayerColor;
+    senderName: string;
+    emoji: string;
+  }) => void;
 }
 
 /**
@@ -529,6 +535,25 @@ export class NearbyMultiplayerManager {
       this.hostState = res.nextState;
       this.broadcastHostState();
       this.scheduleHostBotIfNeeded();
+    } else if (type === 'game:reaction') {
+      const emoji = String(msg.emoji || '');
+      if (!(REACTION_EMOJIS as readonly string[]).includes(emoji)) return;
+      const senderName =
+        this.hostState.seats[sender.color]?.name ?? PLAYER_VISUALS[sender.color].label;
+      this.callbacks.onReaction?.({
+        color: sender.color,
+        senderName,
+        emoji,
+      });
+      const payload = JSON.stringify({
+        type: 'game:reaction',
+        color: sender.color,
+        senderName,
+        emoji,
+      });
+      void NearbyConnections.sendPayloadToAll({ data: payload }).catch(() => {
+        // ignore dropped peers
+      });
     }
   }
 
@@ -539,6 +564,9 @@ export class NearbyMultiplayerManager {
         state?: LudoGameState;
         yourColor?: PlayerColor;
         message?: string;
+        color?: PlayerColor;
+        senderName?: string;
+        emoji?: string;
       };
       if (msg.type === 'room:state' && msg.state && msg.yourColor) {
         this.pendingJoin = null;
@@ -546,6 +574,12 @@ export class NearbyMultiplayerManager {
       } else if (msg.type === 'room:error' && msg.message) {
         this.pendingJoin = null;
         this.callbacks.onError(msg.message);
+      } else if (msg.type === 'game:reaction' && msg.color && msg.emoji) {
+        this.callbacks.onReaction?.({
+          color: msg.color,
+          senderName: msg.senderName || PLAYER_VISUALS[msg.color].label,
+          emoji: msg.emoji,
+        });
       }
     } catch {
       // ignore malformed payload
@@ -632,6 +666,34 @@ export class NearbyMultiplayerManager {
       void NearbyConnections.sendPayload({
         endpointId: this.clientHostEndpointId,
         data: JSON.stringify({ type: 'game:move', pawnId }),
+      });
+    }
+  }
+
+  sendReaction(emoji: string): void {
+    if (!(REACTION_EMOJIS as readonly string[]).includes(emoji)) return;
+    if (this.role === 'host' && this.hostState && this.hostColor) {
+      const senderName =
+        this.hostState.seats[this.hostColor]?.name ?? PLAYER_VISUALS[this.hostColor].label;
+      this.callbacks.onReaction?.({
+        color: this.hostColor,
+        senderName,
+        emoji,
+      });
+      void NearbyConnections.sendPayloadToAll({
+        data: JSON.stringify({
+          type: 'game:reaction',
+          color: this.hostColor,
+          senderName,
+          emoji,
+        }),
+      }).catch(() => {
+        // ignore
+      });
+    } else if (this.role === 'client' && this.clientHostEndpointId) {
+      void NearbyConnections.sendPayload({
+        endpointId: this.clientHostEndpointId,
+        data: JSON.stringify({ type: 'game:reaction', emoji }),
       });
     }
   }

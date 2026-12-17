@@ -1,14 +1,15 @@
 import {
   Bot,
-  HeadphoneOff,
-  Headphones,
+  Megaphone,
   Mic,
   MicOff,
+  PhoneCall,
   Play,
   Radio,
   RefreshCw,
   Shield,
   User,
+  VolumeX,
   Wifi,
   X,
 } from 'lucide-react';
@@ -500,11 +501,17 @@ export function LobbyModal({
                       }`}
                     >
                       {voiceSpeakerOn ? (
-                        <Headphones className="w-3.5 h-3.5 text-amber-400" />
+                        <Megaphone className="w-3.5 h-3.5 text-amber-400" />
+                      ) : isNativeNearby ? (
+                        <PhoneCall className="w-3.5 h-3.5 text-stone-400" />
                       ) : (
-                        <HeadphoneOff className="w-3.5 h-3.5 text-stone-500" />
+                        <VolumeX className="w-3.5 h-3.5 text-stone-500" />
                       )}
-                      {voiceSpeakerOn ? 'Speaker ON' : 'Speaker OFF'}
+                      {voiceSpeakerOn
+                        ? 'Loudspeaker ON'
+                        : isNativeNearby
+                        ? 'Earpiece'
+                        : 'Loudspeaker OFF'}
                     </button>
                   </div>
 

@@ -9,7 +9,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.LocationManager;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
@@ -702,20 +704,57 @@ public class NearbyConnectionsPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @SuppressWarnings("deprecation")
+    private void applyVoiceAudioRouting(boolean loudspeaker) {
+        try {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                int targetType = loudspeaker
+                    ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                AudioDeviceInfo chosen = null;
+                for (AudioDeviceInfo dev : am.getAvailableCommunicationDevices()) {
+                    if (dev.getType() == targetType) {
+                        chosen = dev;
+                        break;
+                    }
+                }
+                if (chosen != null) {
+                    am.setCommunicationDevice(chosen);
+                } else if (!loudspeaker) {
+                    am.clearCommunicationDevice();
+                }
+            }
+            am.setSpeakerphoneOn(loudspeaker);
+        } catch (Exception e) {
+            Log.w(TAG, "applyVoiceAudioRouting failed", e);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void restoreNormalAudioRouting() {
+        try {
+            AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice();
+            }
+            am.setSpeakerphoneOn(false);
+            am.setMode(AudioManager.MODE_NORMAL);
+        } catch (Exception e) {
+            Log.w(TAG, "restoreNormalAudioRouting failed", e);
+        }
+    }
+
     @PluginMethod
     public void setVoiceSpeakerEnabled(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
         voiceSpeakerEnabled = enabled;
-        if (!enabled) {
-            synchronized (voiceTrackLock) {
-                if (voiceAudioTrack != null) {
-                    try {
-                        voiceAudioTrack.pause();
-                        voiceAudioTrack.flush();
-                    } catch (Exception ignored) {
-                        // ignore
-                    }
-                }
+        synchronized (connectedEndpoints) {
+            if (!connectedEndpoints.isEmpty() || voiceMicEnabled || voiceAudioTrack != null) {
+                applyVoiceAudioRouting(enabled);
             }
         }
         JSObject ret = new JSObject();
@@ -774,6 +813,7 @@ public class NearbyConnectionsPlugin extends Plugin {
                     // optional audio effects
                 }
 
+                applyVoiceAudioRouting(voiceSpeakerEnabled);
                 recorder.startRecording();
                 short[] frame = new short[VOICE_FRAME_SAMPLES];
                 int[] encoderState = new int[]{ 0, 0 }; // [prevSample, stepIndex]
@@ -854,14 +894,23 @@ public class NearbyConnectionsPlugin extends Plugin {
     }
 
     private void playVoicePacket(byte[] packet) {
-        if (!voiceSpeakerEnabled || packet.length < 8) return;
+        if (packet.length < 8) return;
         short[] pcm = decodeVoicePacket(packet);
         if (pcm.length == 0) return;
 
+        if (voiceSpeakerEnabled) {
+            for (int i = 0; i < pcm.length; i++) {
+                int boosted = (pcm[i] * 3) / 2; // 1.5x loudspeaker clarity gain
+                if (boosted > 32767) boosted = 32767;
+                else if (boosted < -32768) boosted = -32768;
+                pcm[i] = (short) boosted;
+            }
+        }
+
         synchronized (voiceTrackLock) {
-            if (!voiceSpeakerEnabled) return;
             try {
                 if (voiceAudioTrack == null) {
+                    applyVoiceAudioRouting(voiceSpeakerEnabled);
                     int minOut = AudioTrack.getMinBufferSize(
                         VOICE_SAMPLE_RATE,
                         AudioFormat.CHANNEL_OUT_MONO,
@@ -883,6 +932,7 @@ public class NearbyConnectionsPlugin extends Plugin {
                         .setBufferSizeInBytes(bufSize)
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build();
+                    voiceAudioTrack.setVolume(AudioTrack.getMaxVolume());
                 }
                 if (voiceAudioTrack.getPlayState() != AudioTrack.PLAYSTATE_PLAYING) {
                     voiceAudioTrack.play();
@@ -996,6 +1046,7 @@ public class NearbyConnectionsPlugin extends Plugin {
     private void stopAllInternal() {
         stopVoiceCapture();
         releaseVoiceTrack();
+        restoreNormalAudioRouting();
         voiceSpeakerEnabled = true;
         actingAsHost = false;
         if (connectionsClient != null) {
@@ -1108,10 +1159,8 @@ public class NearbyConnectionsPlugin extends Plugin {
                                 getClient().sendPayload(relayTargets, Payload.fromBytes(bytes));
                             }
                         }
-                        if (voiceSpeakerEnabled) {
-                            final byte[] copy = bytes.clone();
-                            voicePlayExecutor.execute(() -> playVoicePacket(copy));
-                        }
+                        final byte[] copy = bytes.clone();
+                        voicePlayExecutor.execute(() -> playVoicePacket(copy));
                         return;
                     }
 

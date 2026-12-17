@@ -493,6 +493,41 @@ class SoundEngine {
       this.celebrationTimers.push(id);
     }
   }
+
+  /**
+   * Soft bubbly pop chime when a player sends an emoji reaction.
+   */
+  public playEmojiPop(): void {
+    const audio = this.ensureContext();
+    if (!audio) return;
+    const { ctx, master } = audio;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(920, now + 0.085);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(1040, now + 0.03);
+    osc2.frequency.exponentialRampToValueAtTime(1320, now + 0.11);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    osc.connect(gain);
+    osc2.connect(gain);
+    gain.connect(master);
+
+    osc.start(now);
+    osc2.start(now + 0.03);
+    osc.stop(now + 0.17);
+    osc2.stop(now + 0.17);
+  }
 }
 
 export const soundEngine = new SoundEngine();
