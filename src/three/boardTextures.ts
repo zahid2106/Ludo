@@ -295,88 +295,29 @@ export function createWalnutWoodTexture(maxAnisotropy: number): THREE.CanvasText
 }
 
 /**
- * Generates crisp recessed pip texture for a single dice face (1..6).
+ * Generates a crisp recessed vivid-red circular pip texture for the minimalist matte-white dice.
  */
-export function createDiceFaceTexture(
-  value: number,
-  maxAnisotropy: number
-): THREE.CanvasTexture {
+export function createRedDicePipTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm ivory face with soft edge shading
-  const grad = ctx.createRadialGradient(
-    size * 0.5,
-    size * 0.5,
-    size * 0.1,
-    size * 0.5,
-    size * 0.5,
-    size * 0.72
-  );
-  grad.addColorStop(0, '#FFFDF7');
-  grad.addColorStop(1, '#E9E0CE');
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size / 2;
+
+  const grad = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
+  grad.addColorStop(0, '#E40B17');
+  grad.addColorStop(0.68, '#DA0814');
+  grad.addColorStop(0.86, '#9B040B');
+  grad.addColorStop(0.95, '#6E0207');
+  grad.addColorStop(0.985, '#B2A89F');
+  grad.addColorStop(1, '#F2EFE9');
+
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
-
-  // Subtle recessed rounded inner border
-  ctx.strokeStyle = 'rgba(130, 112, 85, 0.22)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(10, 10, size - 20, size - 20);
-
-  const pipPositions: Record<number, [number, number][]> = {
-    1: [[0.5, 0.5]],
-    2: [
-      [0.27, 0.27],
-      [0.73, 0.73],
-    ],
-    3: [
-      [0.27, 0.27],
-      [0.5, 0.5],
-      [0.73, 0.73],
-    ],
-    4: [
-      [0.27, 0.27],
-      [0.73, 0.27],
-      [0.27, 0.73],
-      [0.73, 0.73],
-    ],
-    5: [
-      [0.27, 0.27],
-      [0.73, 0.27],
-      [0.5, 0.5],
-      [0.27, 0.73],
-      [0.73, 0.73],
-    ],
-    6: [
-      [0.27, 0.24],
-      [0.73, 0.24],
-      [0.27, 0.5],
-      [0.73, 0.5],
-      [0.27, 0.76],
-      [0.73, 0.76],
-    ],
-  };
-
-  const radius = value === 1 ? size * 0.125 : size * 0.088;
-  const pipColor = value === 1 ? '#C62828' : '#1E1D1B';
-
-  for (const [nx, ny] of pipPositions[value]) {
-    const px = nx * size;
-    const py = ny * size;
-    ctx.beginPath();
-    ctx.arc(px, py, radius, 0, Math.PI * 2);
-    ctx.fillStyle = pipColor;
-    ctx.fill();
-
-    // Inner specular bevel
-    ctx.beginPath();
-    ctx.arc(px - radius * 0.18, py - radius * 0.18, radius * 0.28, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.fill();
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -384,3 +325,4 @@ export function createDiceFaceTexture(
   tex.needsUpdate = true;
   return tex;
 }
+

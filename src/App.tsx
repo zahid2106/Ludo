@@ -114,18 +114,20 @@ function DiceFaceGraphic({ value, size = 40 }: { value: number | null; size?: nu
         y="4"
         width="92"
         height="92"
-        rx="20"
-        fill="#FAF6EC"
-        stroke="#CBBBA0"
-        strokeWidth="5"
+        rx="24"
+        fill="#F4F2EC"
+        stroke="#DAD5CA"
+        strokeWidth="3.5"
       />
       {pips.map(([cx, cy], idx) => (
         <circle
           key={idx}
           cx={cx}
           cy={cy}
-          r={face === 1 ? 13 : 9.5}
-          fill={face === 1 ? '#D62828' : '#1E1B18'}
+          r={face === 1 ? 12.5 : 9.8}
+          fill="#DF0B16"
+          stroke="#96050D"
+          strokeWidth="1.2"
         />
       ))}
     </svg>

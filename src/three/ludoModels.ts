@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   OUTER_TRACK_COORDS,
   PLAYER_VISUALS,
@@ -8,8 +9,8 @@ import {
 import type { PlayerColor } from '../game/types.ts';
 import {
   createCheckeredBackdropTexture,
-  createDiceFaceTexture,
   createLudoBoardTexture,
+  createRedDicePipTexture,
   createWalnutWoodTexture,
 } from './boardTextures.ts';
 
@@ -414,15 +415,16 @@ export function createDiceAssembly(maxAnisotropy: number): DiceMeshHandle {
 
   const disposables: { dispose: () => void }[] = [];
 
-  // Inner ivory core cube
+  // Smooth matte-satin warm-white rounded cube (no gold corners or borders)
   const coreSize = 0.72;
-  const coreGeo = new THREE.BoxGeometry(coreSize, coreSize, coreSize);
+  const cornerRadius = 0.125;
+  const coreGeo = new RoundedBoxGeometry(coreSize, coreSize, coreSize, 6, cornerRadius);
   const coreMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf7f1e3,
-    roughness: 0.25,
-    metalness: 0.02,
-    clearcoat: 0.75,
-    clearcoatRoughness: 0.18,
+    color: 0xf2efe9,
+    roughness: 0.44,
+    metalness: 0.0,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.35,
   });
   const coreMesh = new THREE.Mesh(coreGeo, coreMat);
   coreMesh.castShadow = true;
@@ -430,58 +432,87 @@ export function createDiceAssembly(maxAnisotropy: number): DiceMeshHandle {
   cubeGroup.add(coreMesh);
   disposables.push(coreGeo, coreMat);
 
-  // Gold edge bevel frame bars for crisp silhouette
-  const edgeMat = new THREE.MeshStandardMaterial({
-    color: 0xcba64d,
-    metalness: 0.75,
-    roughness: 0.28,
+  // Recessed vivid-red pip circles on all 6 faces
+  const pipTex = createRedDicePipTexture(maxAnisotropy);
+  const pipMat = new THREE.MeshPhysicalMaterial({
+    map: pipTex,
+    roughness: 0.22,
+    metalness: 0.0,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.2,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
-  const cornerSphereGeo = new THREE.SphereGeometry(0.065, 12, 10);
-  const half = coreSize * 0.47;
-  for (const sx of [-1, 1]) {
-    for (const sy of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const cs = new THREE.Mesh(cornerSphereGeo, edgeMat);
-        cs.position.set(sx * half, sy * half, sz * half);
-        cubeGroup.add(cs);
-      }
-    }
-  }
-  disposables.push(cornerSphereGeo, edgeMat);
+  const pipGeo = new THREE.CircleGeometry(0.054, 28);
+  const singlePipGeo = new THREE.CircleGeometry(0.062, 28);
+  disposables.push(pipTex, pipMat, pipGeo, singlePipGeo);
 
-  // 6 pip face decals mapped so opposite sides sum to 7:
+  const d = 0.158;
+  const dx6 = 0.148;
+  const dy6 = 0.168;
+  const pipLayouts: Record<number, [number, number][]> = {
+    1: [[0, 0]],
+    2: [
+      [-d, d],
+      [d, -d],
+    ],
+    3: [
+      [-d, d],
+      [0, 0],
+      [d, -d],
+    ],
+    4: [
+      [-d, d],
+      [d, d],
+      [-d, -d],
+      [d, -d],
+    ],
+    5: [
+      [-d, d],
+      [d, d],
+      [0, 0],
+      [-d, -d],
+      [d, -d],
+    ],
+    6: [
+      [-dx6, dy6],
+      [dx6, dy6],
+      [-dx6, 0],
+      [dx6, 0],
+      [-dx6, -dy6],
+      [dx6, -dy6],
+    ],
+  };
+
+  // Mapped so opposite sides sum to 7 and match getDiceEulerForValue:
   // +Y = 1, -Y = 6, +Z = 2, -Z = 5, +X = 3, -X = 4
+  const faceOffset = coreSize / 2 + 0.0018;
   const faceSpecs: {
     val: number;
     pos: [number, number, number];
     rot: [number, number, number];
   }[] = [
-    { val: 1, pos: [0, coreSize / 2 + 0.004, 0], rot: [-Math.PI / 2, 0, 0] },
-    { val: 6, pos: [0, -coreSize / 2 - 0.004, 0], rot: [Math.PI / 2, 0, 0] },
-    { val: 2, pos: [0, 0, coreSize / 2 + 0.004], rot: [0, 0, 0] },
-    { val: 5, pos: [0, 0, -coreSize / 2 - 0.004], rot: [0, Math.PI, 0] },
-    { val: 3, pos: [coreSize / 2 + 0.004, 0, 0], rot: [0, Math.PI / 2, 0] },
-    { val: 4, pos: [-coreSize / 2 - 0.004, 0, 0], rot: [0, -Math.PI / 2, 0] },
+    { val: 1, pos: [0, faceOffset, 0], rot: [-Math.PI / 2, 0, 0] },
+    { val: 6, pos: [0, -faceOffset, 0], rot: [Math.PI / 2, 0, 0] },
+    { val: 2, pos: [0, 0, faceOffset], rot: [0, 0, 0] },
+    { val: 5, pos: [0, 0, -faceOffset], rot: [0, Math.PI, 0] },
+    { val: 3, pos: [faceOffset, 0, 0], rot: [0, Math.PI / 2, 0] },
+    { val: 4, pos: [-faceOffset, 0, 0], rot: [0, -Math.PI / 2, 0] },
   ];
 
-  const facePlaneGeo = new THREE.PlaneGeometry(coreSize * 0.88, coreSize * 0.88);
-  disposables.push(facePlaneGeo);
-
   for (const spec of faceSpecs) {
-    const tex = createDiceFaceTexture(spec.val, maxAnisotropy);
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex,
-      roughness: 0.28,
-      metalness: 0.02,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
-    const plane = new THREE.Mesh(facePlaneGeo, mat);
-    plane.position.set(...spec.pos);
-    plane.rotation.set(...spec.rot);
-    cubeGroup.add(plane);
-    disposables.push(tex, mat);
+    const faceGroup = new THREE.Group();
+    faceGroup.position.set(...spec.pos);
+    faceGroup.rotation.set(...spec.rot);
+    const coords = pipLayouts[spec.val];
+    const geo = spec.val === 1 ? singlePipGeo : pipGeo;
+    for (const [px, py] of coords) {
+      const pip = new THREE.Mesh(geo, pipMat);
+      pip.position.set(px, py, 0);
+      faceGroup.add(pip);
+    }
+    cubeGroup.add(faceGroup);
   }
 
   // Clickable halo beneath dice when ready to roll
